@@ -9,6 +9,7 @@ from torch.nn import functional as F
 from kale_dv.kernel import Kernel, build_kernel, feature_bank
 from kale_dv.models.features import ImageFeatures
 from kale_dv.models.student import BASE, Student
+from kale_dv.train.losses import student_loss
 
 from .artifacts import read, write
 
@@ -76,7 +77,8 @@ def precision(bank, device, batch, base, sigma):
         enc.fp32 = fp32
         rgb = student(captions, seeds)
         z = enc(rgb, txt, cfg["text_weight"])
-        grad = torch.autograd.grad(kernel.score(z, witness).mean(), student.parameters())
+        loss = student_loss(kernel, z, witness, local_batch_size=len(z))
+        grad = torch.autograd.grad(loss, student.parameters())
         features.append(z.detach().float().cpu())
         gradients.append(torch.cat([g.detach().float().cpu().reshape(-1) for g in grad]))
     fcos = F.cosine_similarity(*features, dim=1).mean().item()

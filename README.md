@@ -4,19 +4,20 @@ Research code for distilling a 25-step text-to-image teacher into a one-step FLU
 
 ## Project layout
 
-```text
-kale_dv/
-  data/          Teacher cache, prompt splits, reference and step-zero pool
-  models/        FLUX student and frozen image/text encoders
-  kernel.py      RBF mixture and Nyström features
-  train/         Critic objective, offline study and training loop
-  eval/          Image generation, metrics, prompt benchmarks and report collection
-tests/
-  unit/          Critic, sampler, feature and metric checks
-  integration/   Training, resume, distributed updates and evaluation on CPU fixtures
-```
+Start with [the training loop](kale_dv/train/loop.py). Each iteration samples prompts and noise, updates the student, then refits the critic for the next iteration.
 
-Run commands from the repository root. The old `python train.py` entry point is now `python -m kale_dv.train`, and `python eval_panel.py` is now `python -m kale_dv.eval`. Both accept the same flags as before. The loss, student update and checkpoint scoring live in [critic.py](kale_dv/train/critic.py), [loop.py](kale_dv/train/loop.py) and [panel.py](kale_dv/eval/panel.py).
+| To change | Open |
+| --- | --- |
+| FLUX model and trainable LoRA weights | [models/student.py](kale_dv/models/student.py) |
+| One-step sampler, timestep or VAE decoding | [models/sampling.py](kale_dv/models/sampling.py) |
+| Frozen feature encoders and the joint embedding | [models/features.py](kale_dv/models/features.py) |
+| Student loss or critic objective | [train/losses.py](kale_dv/train/losses.py) |
+| Critic solver, kernel or FIFO history | [train/critic.py](kale_dv/train/critic.py) · [kernel.py](kale_dv/kernel.py) · [train/buffer.py](kale_dv/train/buffer.py) |
+| Microbatch backward pass or optimizer update | [train/step.py](kale_dv/train/step.py) |
+| CLI defaults or checkpoint/resume | [train/config.py](kale_dv/train/config.py) · [train/checkpoints.py](kale_dv/train/checkpoints.py) |
+| Teacher data, checkpoint evaluation or CPU tests | [data/](kale_dv/data/) · [eval/](kale_dv/eval/) · [tests/](tests/) |
+
+From the repository root, run `python -m kale_dv.train --help` for training flags and `python -m kale_dv.eval --help` for evaluation flags.
 
 ## Objective
 

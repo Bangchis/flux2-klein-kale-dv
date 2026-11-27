@@ -6,7 +6,8 @@ from torch.nn import functional as F
 
 from kale_dv.kernel import Kernel, build_kernel
 from kale_dv.models.features import joint_features
-from kale_dv.train.critic import objective, solve
+from kale_dv.train.critic import solve
+from kale_dv.train.losses import critic_objective, student_loss
 from kale_dv.train.study import select
 
 
@@ -22,7 +23,7 @@ class CriticTests(unittest.TestCase):
         k, m = self.k, self.m
         b = (.1 * torch.randn_like(m)).requires_grad_()
         lam = .07
-        auto, = torch.autograd.grad(objective(b, m, k.ref, lam), b)
+        auto, = torch.autograd.grad(critic_objective(b, m, k.ref, lam), b)
         analytic = m - torch.softmax(k.ref @ b / lam, 0) @ k.ref - b
         torch.testing.assert_close(auto, analytic)
         fit = solve(k, m, lam)
@@ -51,7 +52,7 @@ class CriticTests(unittest.TestCase):
     def test_student_gradient_and_text_stop(self):
         x = self.z[:8].clone().requires_grad_()
         b = torch.randn_like(self.m).requires_grad_()
-        self.k.score(x, b).mean().backward()
+        student_loss(self.k, x, b, local_batch_size=len(x)).backward()
         self.assertGreater(x.grad.norm().item(), 0)
         self.assertIsNone(b.grad)
         text = torch.randn(8, 4, requires_grad=True)

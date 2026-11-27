@@ -7,7 +7,8 @@ import torch
 
 from kale_dv.kernel import build_kernel
 from kale_dv.models.features import IMAGE_TOWERS, SIGLIP, ImageFeatures, encode_text
-from kale_dv.models.student import BASE, decode_grid, decode_latent
+from kale_dv.models.sampling import decode_grid, decode_latent
+from kale_dv.models.student import BASE
 
 from .artifacts import digest, tensor_hash, write
 from .cache import manifest, split_rows, teacher_input

@@ -1,18 +1,13 @@
-"""Regularized DV objective, critic solver and its FIFO of paired embeddings."""
+"""Fit a KALE-DV or MMD witness and check its stationarity."""
 from dataclasses import dataclass
 import math
 
 import torch
 
+from .buffer import Buffer  # Also available here for existing callers.
+from .losses import critic_objective
 
-def objective(beta, fake_mean, ref, lam):
-    """In whitened coordinates, beta=C.T@alpha and ||h||^2=beta.T@beta."""
-    scores = ref @ beta
-    if lam == math.inf:
-        normalizer = scores.mean()
-    else:
-        normalizer = lam * (torch.logsumexp(scores / lam, dim=0) - math.log(len(ref)))
-    return fake_mean @ beta - normalizer - 0.5 * beta.square().sum()
+objective = critic_objective  # Backward-compatible import path.
 
 
 @dataclass
@@ -46,7 +41,7 @@ def solve(kernel, fake_mean, lam, previous=None, ref_indices=None, max_iter=80,
 
             def closure():
                 opt.zero_grad()
-                loss = -objective(beta, m, ref, lam)
+                loss = -critic_objective(beta, m, ref, lam)
                 loss.backward()
                 return loss
 
@@ -72,7 +67,7 @@ def solve(kernel, fake_mean, lam, previous=None, ref_indices=None, max_iter=80,
             ess = (len(w) * w.square().sum()).reciprocal().item()
             kl = (w @ (logw + math.log(len(w)))).item()
         residual = (kernel.C @ (m - tilted - b)).norm().item()
-        value = objective(b, m, ref, lam).item()
+        value = critic_objective(b, m, ref, lam).item()
         return dict(critic_J=value, regularized_DV=None if lam == math.inf else value / lam,
                     ess_frac=ess, kl_ref_tilt=kl, witness_gap=(delta @ b).item(),
                     stationarity=residual, stationarity_threshold=atol + rtol * scale,
@@ -94,27 +89,8 @@ def solve(kernel, fake_mean, lam, previous=None, ref_indices=None, max_iter=80,
     return Fit(beta.detach(), stats)
 
 
-class Buffer:
-    """FIFO of joint embeddings and corresponding train-reference row indices."""
-    def __init__(self, capacity, z, ids):
-        if capacity < 1 or len(z) < capacity or len(z) != len(ids):
-            raise ValueError("Prefill requires at least capacity paired rows")
-        self.capacity = capacity
-        self.z = z[-capacity:].detach().clone()
-        self.ids = ids[-capacity:].detach().clone()
-        self.cursor = 0
-
-    @torch.no_grad()
-    def append(self, z, ids):
-        if len(z) != len(ids):
-            raise ValueError("Feature and reference-index counts differ")
-        n = self.capacity
-        if len(z) >= n:
-            self.z.copy_(z[-n:])
-            self.ids.copy_(ids[-n:])
-            self.cursor = 0
-            return
-        pos = (torch.arange(len(z), device=self.z.device) + self.cursor) % n
-        self.z[pos] = z.detach().to(self.z)
-        self.ids[pos] = ids.to(self.ids)
-        self.cursor = (self.cursor + len(z)) % n
+def fit_critic(kernel, buffer, config, previous=None):
+    regularization = math.inf if config["lambda"] is None else config["lambda"]
+    ref_ids = buffer.ids if config["reference_mode"] == "matched" else None
+    return solve(kernel, buffer.feature_sum / buffer.capacity, regularization, previous=previous,
+                 ref_indices=ref_ids, max_iter=config["max_iter"])

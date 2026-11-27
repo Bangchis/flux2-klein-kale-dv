@@ -1,5 +1,7 @@
-"""One-step FLUX.2 klein student, LoRA parameters and VAE decoding."""
+"""One-step FLUX.2 klein student, LoRA initialization and adapter weights."""
 import torch
+
+from .sampling import decode_grid, decode_latent, sample_one_step
 
 
 BASE = "black-forest-labs/FLUX.2-klein-base-4B"
@@ -41,34 +43,5 @@ class Student:
             p.copy_(state[n])
 
     def __call__(self, captions, seeds):
-        n = len(captions)
-        with torch.no_grad():
-            prompt, text_ids = self.pipe.encode_prompt(prompt=list(captions), device=self.device)
-            rng = [torch.Generator(device=self.device).manual_seed(int(s)) for s in seeds]
-            latent, img_ids = self.pipe.prepare_latents(n, self.net.config.in_channels // 4,
-                self.size, self.size, prompt.dtype, self.device, rng)
-        t = torch.full((n,), self.timestep / 1000., device=self.device, dtype=torch.float32)
-        # Diffusers casts time to the input dtype before scaling it by 1000.
-        # Keep 0.999 in fp32 at entry and use bf16 for the actual matrix multiplies.
-        with torch.autocast(self.device.type, dtype=torch.bfloat16):
-            velocity = self.net(hidden_states=latent.float(), timestep=t, encoder_hidden_states=prompt,
-                                txt_ids=text_ids, img_ids=img_ids, guidance=None, return_dict=False)[0]
-        tokens = latent.float() - self.sigma * velocity.float()
-        side = self.size // (2 * self.pipe.vae_scale_factor)
-        grid = tokens.transpose(1, 2).reshape(n, -1, side, side)
-        return decode_grid(self.pipe.vae, grid)
-
-
-def decode_grid(vae, grid):
-    """Decode normalized FLUX.2 patch-grid latents in raster order to RGB in [0,1]."""
-    grid = grid.to(dtype=vae.dtype)
-    std = (vae.bn.running_var + vae.config.batch_norm_eps).sqrt()
-    grid = grid * std.view(1, -1, 1, 1) + vae.bn.running_mean.view(1, -1, 1, 1)
-    b, channels, h, w = grid.shape
-    raw = grid.reshape(b, channels // 4, 2, 2, h, w).permute(0, 1, 4, 2, 5, 3)
-    return decode_latent(vae, raw.reshape(b, channels // 4, 2 * h, 2 * w))
-
-
-def decode_latent(vae, raw):
-    rgb = vae.decode(raw.to(dtype=vae.dtype), return_dict=False)[0]
-    return (rgb.float() * .5 + .5).clamp(0., 1.)
+        return sample_one_step(self.pipe, captions, seeds, device=self.device, size=self.size,
+                               timestep=self.timestep, sigma=self.sigma)

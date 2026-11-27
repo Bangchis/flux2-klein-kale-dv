@@ -1,10 +1,11 @@
 import unittest
+from unittest.mock import Mock
 
 import torch
 
 from kale_dv.data.cache import prompt_id, split_rows
-from kale_dv.train.critic import Buffer
-from kale_dv.train.loop import sample_step
+from kale_dv.train.buffer import Buffer
+from kale_dv.train.step import sample_step
 
 
 class DataTests(unittest.TestCase):
@@ -21,11 +22,13 @@ class DataTests(unittest.TestCase):
             split_rows(["", *c], holdout=3)
 
     def test_fifo_pairs_and_rank_streams(self):
-        fifo = Buffer(4, torch.arange(4)[:, None], torch.arange(4))
+        kernel = Mock(features=torch.square)
+        fifo = Buffer(4, torch.arange(4)[:, None], torch.arange(4), kernel=kernel)
         for n in (2, 3, 7):
             ids = torch.arange(20, 20 + n)
             fifo.append(ids[:, None], ids)
             torch.testing.assert_close(fifo.z[:, 0], fifo.ids)
+            torch.testing.assert_close(fifo.feature_sum, kernel.features(fifo.z).sum(0))
         a = sample_step(64, 10000, 0, 2, 0)
         b = sample_step(64, 10000, 0, 2, 1)
         self.assertFalse(torch.equal(a[0], b[0]))
