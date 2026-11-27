@@ -6,10 +6,11 @@ import statistics
 import torch
 from torch.nn import functional as F
 
-from critic_study import feature_bank
-from data import read, write
-from kale import Kernel, build_kernel
-from models import BASE, ImageFeatures, Student
+from kale_dv.kernel import Kernel, build_kernel, feature_bank
+from kale_dv.models.features import ImageFeatures
+from kale_dv.models.student import BASE, Student
+
+from .artifacts import read, write
 
 
 def reweight(z, text_dim, weight, order=None):

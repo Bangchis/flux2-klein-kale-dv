@@ -8,8 +8,10 @@ import time
 
 import torch
 
-from data import read, write
-from kale import Kernel, solve
+from kale_dv.data.artifacts import read, write
+from kale_dv.kernel import Kernel, feature_bank
+
+from .critic import solve
 
 
 def correlation(x, y):
@@ -31,11 +33,6 @@ def select(rows):
         return min(pass_rows, key=order), False
     best = sorted(valid, key=order)
     return max(best, key=lambda r: min(r["corr_fake"], r["corr_teacher"])), True
-
-
-@torch.no_grad()
-def feature_bank(kernel, z, chunk=256):
-    return torch.cat([kernel.features(batch) for batch in z.split(chunk)])
 
 
 def study(bank, pool, device="cuda", sizes=(1024, 4096, 8192), factors=(.3, 1., 3., 10., 30.),

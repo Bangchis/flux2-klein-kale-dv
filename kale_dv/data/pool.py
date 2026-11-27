@@ -5,12 +5,10 @@ import time
 
 import torch
 
-from data import digest, read, tensor_hash, write
-from models import BASE, ImageFeatures, Student
+from kale_dv.models.features import ImageFeatures
+from kale_dv.models.student import BASE, Student
 
-
-def adapter_hash(state):
-    return digest({n: tensor_hash(v) for n, v in sorted(state.items())})
+from .artifacts import adapter_hash, digest, read, tensor_hash, write
 
 
 @torch.no_grad()

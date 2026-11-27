@@ -1,0 +1,33 @@
+import unittest
+
+import torch
+
+from kale_dv.data.cache import prompt_id, split_rows
+from kale_dv.train.critic import Buffer
+from kale_dv.train.loop import sample_step
+
+
+class DataTests(unittest.TestCase):
+    def test_prompt_group_and_overlap(self):
+        c = ["White  CAT", "white cat"] + [f"prompt {i}" for i in range(20)]
+        splits = split_rows(c, holdout=3)
+        groups = [{prompt_id(c[i]) for i in ids} for ids in splits.values()]
+        for i, group in enumerate(groups):
+            for other in groups[i + 1:]:
+                self.assertFalse(group & other)
+        with self.assertRaisesRegex(ValueError, "overlap"):
+            split_rows(c, holdout=3, external=[c[splits["train"][0]]])
+        with self.assertRaisesRegex(ValueError, "Raw caption"):
+            split_rows(["", *c], holdout=3)
+
+    def test_fifo_pairs_and_rank_streams(self):
+        fifo = Buffer(4, torch.arange(4)[:, None], torch.arange(4))
+        for n in (2, 3, 7):
+            ids = torch.arange(20, 20 + n)
+            fifo.append(ids[:, None], ids)
+            torch.testing.assert_close(fifo.z[:, 0], fifo.ids)
+        a = sample_step(64, 10000, 0, 2, 0)
+        b = sample_step(64, 10000, 0, 2, 1)
+        self.assertFalse(torch.equal(a[0], b[0]))
+        self.assertFalse(torch.equal(a[1], b[1]))
+        self.assertTrue(torch.equal(a[1], sample_step(64, 10000, 0, 2, 0)[1]))

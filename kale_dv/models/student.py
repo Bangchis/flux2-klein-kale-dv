@@ -1,52 +1,9 @@
-"""FLUX.2 klein one-step LoRA and frozen FD image towers. Heavy imports are lazy."""
-import os
-from pathlib import Path
-import sys
-
+"""One-step FLUX.2 klein student, LoRA parameters and VAE decoding."""
 import torch
-from torch import nn
-
-from kale import joint_features
 
 
 BASE = "black-forest-labs/FLUX.2-klein-base-4B"
-SIGLIP = "google/siglip2-so400m-patch16-256"
-IMAGE_TOWERS = [("vit_so400m_patch16_siglip_256.v2_webli", 256),
-                ("vit_large_patch16_224.mae", 224), ("inception", 299)]
 LORA_TARGETS = ["to_k", "to_q", "to_v", "to_out.0", "to_qkv_mlp_proj"]
-
-
-class ImageFeatures(nn.Module):
-    def __init__(self, device, fp32=True):
-        super().__init__()
-        if "FD_LOSS_ROOT" in os.environ:
-            sys.path.insert(0, str(Path(os.environ["FD_LOSS_ROOT"]).resolve()))
-        from frechet_distance.repr_models import load_repr_model
-        self.towers = nn.ModuleList([load_repr_model(name, device=device, target_size=size)[0]
-                                     for name, size in IMAGE_TOWERS])
-        self.eval().requires_grad_(False)
-        self.fp32 = fp32
-
-    def forward(self, pixels, text, text_weight):
-        with torch.autocast(pixels.device.type, dtype=torch.bfloat16, enabled=not self.fp32):
-            blocks = [tower(pixels.float())[0] for tower in self.towers]
-        return joint_features(blocks, text, text_weight)
-
-
-@torch.no_grad()
-def encode_text(captions, device, batch=64):
-    from transformers import AutoModel, AutoTokenizer
-    tok = AutoTokenizer.from_pretrained(SIGLIP)
-    model = AutoModel.from_pretrained(SIGLIP).text_model.eval().to(device)
-    unique = list(dict.fromkeys(captions))
-    encoded = []
-    for i in range(0, len(unique), batch):
-        inputs = tok(unique[i:i + batch], padding="max_length", truncation=True,
-                     max_length=model.config.max_position_embeddings, return_tensors="pt")
-        out = model(**inputs.to(device)).pooler_output
-        encoded.append(out.float().cpu())
-    lookup = {s: i for i, s in enumerate(unique)}
-    return torch.cat(encoded)[[lookup[s] for s in captions]]
 
 
 class Student:

@@ -1,4 +1,4 @@
-"""Optional GenEval, HPDv2 and across-seed diversity rows for eval_panel.py."""
+"""GenEval, HPDv2 preference scores and across-seed diversity."""
 import json
 from pathlib import Path
 import random
@@ -8,7 +8,11 @@ import sys
 import torch
 from torch.nn import functional as F
 
-from data import digest, prompt_id, write
+from kale_dv.data.artifacts import digest, write
+from kale_dv.data.cache import prompt_id
+
+from .images import save_image
+from .metrics import dino_embedder, summarize
 
 
 def hpd_split(groups, split, seed):
@@ -30,38 +34,7 @@ def hpd_split(groups, split, seed):
     return result
 
 
-def summarize(values, repetitions, seed, baseline=None):
-    """Within-task prompt bootstrap. Seeds of the same prompt form one observation."""
-    groups = {}
-    total = 0
-    for group, prompts in sorted(values.items()):
-        scores = []
-        for key, raw in sorted(prompts.items()):
-            v = torch.as_tensor(raw, dtype=torch.float64)
-            total += v.numel()
-            if baseline is not None:
-                ref = torch.as_tensor(baseline[group][key], dtype=v.dtype)
-                if ref.shape != v.shape:
-                    raise ValueError("Unpaired metric observations")
-                v = v - ref
-            scores.append(v.mean())
-        groups[group] = torch.stack(scores)
-    point = torch.stack([v.mean() for v in groups.values()]).mean().item()
-    rng = torch.Generator().manual_seed(seed)
-    interval = None
-    if repetitions:
-        reps = torch.zeros(repetitions, dtype=torch.float64)
-        for v in groups.values():
-            for start in range(0, repetitions, 256):
-                n = min(256, repetitions - start)
-                idx = torch.randint(len(v), (n, len(v)), generator=rng)
-                reps[start:start+n] += v[idx].mean(1) / len(groups)
-        interval = reps.quantile(torch.tensor([.025, .975], dtype=reps.dtype)).tolist()
-    return dict(value=point, n_prompts=sum(map(len, groups.values())), n_observations=total, ci95=interval)
-
-
 def render(model, caption, paths, seeds, batch):
-    from eval_panel import save_image
     missing = [(p, seed) for p, seed in zip(paths, seeds) if not p.exists()]
     for i in range(0, len(missing), batch):
         chunk = missing[i:i + batch]
@@ -107,7 +80,6 @@ def preference(images, values, device):
 
 @torch.no_grad()
 def evaluate_prompts(a, model, bank, subset, dest):
-    from eval_panel import dino_embedder
     external_hashes = [digest(p.read_text(encoding="utf-8"))
                        for p in (a.geneval, a.hpd) if p is not None]
     root = dest / ("prompts-" + digest([external_hashes, a.diversity, a.split])[:16])
@@ -158,8 +130,11 @@ def evaluate_prompts(a, model, bank, subset, dest):
         result = root / "preference.json"
         write(request, images)
         with model.offload():
-            subprocess.run([a.reward_python, str(Path(__file__).resolve()), str(request),
-                            str(result), a.device], check=True)
+            subprocess.run(
+                [a.reward_python, "-m", "kale_dv.eval.prompts", str(request.resolve()),
+                 str(result.resolve()), a.device],
+                cwd=Path(__file__).resolve().parents[2], check=True,
+            )
         values.update(json.loads(result.read_text(encoding="utf-8")))
     if a.diversity:
         import numpy as np
