@@ -2,6 +2,14 @@
 
 Research code for distilling a 25-step text-to-image teacher into a one-step FLUX.2 klein base 4B student. The training script implements KALE-DV and a same-buffer MMD control. The input is an existing cache of 512 × 512 teacher endpoints and their raw captions.
 
+## Motivation
+
+Can a KL-like critic give a one-step text-to-image student a better training signal than maximum mean discrepancy (MMD)? KALE Flow motivates this question by connecting relaxed KL and MMD. We adapt that idea to distillation with a regularized Donsker–Varadhan critic on joint image–caption features. The pairing matters. A student could swap the images for “a cat” and “a dog” and leave the image distribution unchanged. [KALE Flow](https://arxiv.org/abs/2106.08929)
+
+At finite `lambda`, teacher examples with higher critic scores carry more weight when fitting the critic. At infinite `lambda`, those weights are uniform and we recover the MMD witness. With a small buffer, the extra weighting could amplify sampling noise. Before training, we fit critics on two disjoint buffers and check whether their scores agree on held-out examples.
+
+The experiment compares finite `lambda` with MMD using the same student initialization, features, FIFO capacity and number of generated training images. We ask whether the tilt improves the match to the teacher on held-out prompts (DINOv2 FD/KID) and whether images follow their prompts (GenEval). FD-loss and iRDM are planned comparisons in the broader study.
+
 ## Project layout
 
 Start with [the training loop](kale_dv/train/loop.py). Each iteration samples prompts and noise, updates the student, then refits the critic for the next iteration.
