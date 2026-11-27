@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+.venv/
+.env
+artifacts/
+runs/
+eval/
+data/
+*.pt
+*.pth
+*.safetensors
+*.png
+cache-index.jsonl
