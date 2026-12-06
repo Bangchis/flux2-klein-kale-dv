@@ -12,3 +12,6 @@ sentencepiece
 protobuf
 requests
 tqdm
+open_clip_torch
+tensorboard
+matplotlib

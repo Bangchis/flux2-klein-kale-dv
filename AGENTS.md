@@ -1,10 +1,11 @@
 # Working on KALE-DV
 
-`kale_dv/train/loop.py` shows a full iteration. Follow `update_student` into `train/step.py` for backprop, then `fit_critic` into `train/critic.py` for the next witness. The [README](README.md) maps other changes to files and gives the experiment commands.
+Install with `python -m pip install -e .` from the root or add `src` to `PYTHONPATH`. The [README](README.md) pins the external RDM checkout for the panel trainer and CPU tests.
 
-- Change the one-step FLUX path in `kale_dv/models/sampling.py`. Training, the step-zero pool and student evaluation all call it through `Student`.
-- Change the mathematical objectives in `kale_dv/train/losses.py`. The critic maximizes its objective. The student minimizes the frozen witness on fresh images.
-- Rank zero owns the global FIFO. Every rank uses the same critic for a student update. After the update, rank zero inserts the gathered features and fits the next critic.
-- For checkpoint changes, check both `step-*.pt` (evaluation) and `last.pt` (resume) in `kale_dv/train/checkpoints.py`.
+- The per-encoder experiment starts in `src/kale_dv/train/irdm.py`. Follow `panel_critic.py` for sharded FIFO witnesses, or `irdm_loss` for the fresh-rollout loss.
+- The original joint-kernel experiment starts in `src/kale_dv/train/loop.py`. Rank zero owns that FIFO. The panel trainer assigns each encoder to a rank.
+- Both paths use `train/critic.py` for the solve and ESS controller, `train/losses.py` for the DV objective and `models/sampling.py` for differentiable one-step generation. A student update sees the previous witness. Refresh the FIFO after scoring fresh samples.
+- Check both evaluation and resume checkpoints. Panel runs also save a per-rank optimizer shard. Keep launch-specific settings in the environment.
+- `result/*.csv` records the 2026-12-06 handoff. Preserve missing measurements as empty cells. The [experiment record](docs/experiments.md) maps run names to artifacts.
 
-Run `python -m unittest discover -s tests -v` from the repository root. CPU fixtures cover training, distributed updates, resume and evaluation. The full FLUX experiment also requires CUDA, model weights and a teacher cache.
+Run `python -m unittest discover -s src/tests -v`. The fixtures cover the two trainers, Gloo, resuming and evaluation. Use `python src/scripts/plot_results.py` after editing the reported data.
