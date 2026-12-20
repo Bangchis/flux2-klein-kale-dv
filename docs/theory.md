@@ -1,6 +1,6 @@
 # KALE-Matching Theory
 
-KALE-Matching uses the joint image–text features of iRDM to fit a regularized kernel witness. The witness compares the generated feature mean with a **reweighted reference mean**. Its coefficients also give the gradient of the optimized discrepancy with respect to the generated mean. This identity lets us fit the critic on historical features and differentiate through a small batch of fresh images.
+KALE-Matching uses the joint image–text features to fit a regularized kernel witness. The witness compares the generated feature mean with a **reweighted reference mean**. Its coefficients also give the gradient of the optimized discrepancy with respect to the generated mean. This identity lets us fit the critic on historical features and differentiate through a small batch of fresh images.
 
 ## 1. Background
 
