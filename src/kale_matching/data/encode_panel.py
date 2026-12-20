@@ -5,9 +5,9 @@ from pathlib import Path
 
 import torch
 
-from kale_dv.models.features import SIGLIP, irdm_battery, irdm_text
-from kale_dv.models.sampling import decode_grid, decode_latent
-from kale_dv.models.student import BASE
+from kale_matching.models.features import SIGLIP, irdm_battery, irdm_text
+from kale_matching.models.sampling import decode_grid, decode_latent
+from kale_matching.models.student import BASE
 
 from .artifacts import write
 from .cache import manifest, teacher_input

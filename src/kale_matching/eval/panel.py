@@ -3,8 +3,8 @@ import json
 
 import torch
 
-from kale_dv.data.artifacts import digest, read, write
-from kale_dv.data.cache import manifest, prompt_id
+from kale_matching.data.artifacts import digest, read, write
+from kale_matching.data.cache import manifest, prompt_id
 
 from .images import Images, save_image
 from .metrics import dino_embedder, paired_report, scores, summarize

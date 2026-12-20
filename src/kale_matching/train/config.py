@@ -3,11 +3,11 @@ import argparse
 import json
 from pathlib import Path
 
-from kale_dv.data.artifacts import digest, read
+from kale_matching.data.artifacts import digest, read
 
 
 def parse_args():
-    parser = argparse.ArgumentParser(description='Train the one-step KALE-DV or MMD student.')
+    parser = argparse.ArgumentParser(description='Train the one-step KALE-Matching or MMD student.')
     parser.add_argument("--reference", type=Path, required=True)
     parser.add_argument("--pool", type=Path, required=True)
     parser.add_argument("--study", type=Path, required=True)

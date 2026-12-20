@@ -8,8 +8,8 @@ import sys
 import torch
 from torch.nn import functional as F
 
-from kale_dv.data.artifacts import digest, write
-from kale_dv.data.cache import prompt_id
+from kale_matching.data.artifacts import digest, write
+from kale_matching.data.cache import prompt_id
 
 from .images import save_image
 from .metrics import dino_embedder, summarize
@@ -131,7 +131,7 @@ def evaluate_prompts(a, model, bank, subset, dest):
         write(request, images)
         with model.offload():
             subprocess.run(
-                [a.reward_python, "-m", "kale_dv.eval.prompts", str(request.resolve()),
+                [a.reward_python, "-m", "kale_matching.eval.prompts", str(request.resolve()),
                  str(result.resolve()), a.device],
                 cwd=Path(__file__).resolve().parents[2], check=True,
             )

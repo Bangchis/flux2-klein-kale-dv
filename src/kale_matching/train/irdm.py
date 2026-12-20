@@ -1,8 +1,8 @@
-"""Train iRDM, KALE-DV or FIFO MMD with per-encoder image–text kernels.
+"""Train iRDM, KALE-Matching or FIFO MMD with per-encoder image–text kernels.
 
 The reported LoRA runs use three encoders and the base model. Without --lora
 this entry point trains the full four-step transformer as a one-step model.
-See docs/training.md for data preparation and exact rollout settings.
+See docs/experiments.md for the rollout settings used in the reported runs.
 """
 import argparse
 import json
@@ -13,9 +13,9 @@ from pathlib import Path
 import torch
 import torch.distributed as dist
 
-from kale_dv.data.artifacts import read, write
-from kale_dv.models.features import irdm_battery
-from kale_dv.models.student import BASE, FOUR_STEP, Student
+from kale_matching.data.artifacts import read, write
+from kale_matching.models.features import irdm_battery
+from kale_matching.models.student import BASE, FOUR_STEP, Student
 
 from .checkpoints import trim_metrics
 from .loop import setup_device, sync

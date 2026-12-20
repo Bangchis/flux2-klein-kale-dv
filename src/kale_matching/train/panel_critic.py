@@ -4,8 +4,8 @@ import math
 import torch
 import torch.distributed as dist
 
-from kale_dv.data.panel_reference import image_rows, load_shards, shard_positions
-from kale_dv.kernel import Kernel, rbf
+from kale_matching.data.panel_reference import image_rows, load_shards, shard_positions
+from kale_matching.kernel import Kernel, rbf
 
 from .buffer import Buffer
 from .critic import fit_critic

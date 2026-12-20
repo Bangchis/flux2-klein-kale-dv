@@ -7,10 +7,10 @@ import time
 import torch
 import torch.distributed as dist
 
-from kale_dv.data.artifacts import adapter_hash, write
-from kale_dv.kernel import Kernel
-from kale_dv.models.features import ImageFeatures
-from kale_dv.models.student import Student
+from kale_matching.data.artifacts import adapter_hash, write
+from kale_matching.kernel import Kernel
+from kale_matching.models.features import ImageFeatures
+from kale_matching.models.student import Student
 
 from .checkpoints import initialize_state, save_checkpoint
 from .config import load_experiment

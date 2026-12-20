@@ -8,8 +8,8 @@ import time
 
 import torch
 
-from kale_dv.data.artifacts import read, write
-from kale_dv.kernel import Kernel, feature_bank
+from kale_matching.data.artifacts import read, write
+from kale_matching.kernel import Kernel, feature_bank
 
 from .critic import solve
 

@@ -1,4 +1,4 @@
-"""Log one kale_dv.eval metrics.json to TensorBoard: ckpt rows -> <tb>/<run_dir>/eval/* at the ckpt step; baselines -> <tb>/eval_<label>."""
+"""Log one kale_matching.eval metrics.json to TensorBoard: ckpt rows -> <tb>/<run_dir>/eval/* at the ckpt step; baselines -> <tb>/eval_<label>."""
 import json, re, sys
 from pathlib import Path
 from torch.utils.tensorboard import SummaryWriter

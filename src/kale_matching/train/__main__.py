@@ -1,4 +1,4 @@
-"""Train the fixed-lambda KALE-DV arm or its same-buffer MMD control."""
+"""Train the fixed-lambda KALE-Matching arm or its same-buffer MMD control."""
 import torch.distributed as dist
 
 from .config import parse_args

@@ -1,45 +1,60 @@
-# KALE-DV on FLUX.2 klein
+# KALE-Matching: Data-Efficient Training for One-Step Visual Generation
 
-Can a one-step generator learn from a large set of cached teacher images while rendering only 64 fresh images per update? We fit a kernel critic to a rolling history of 1,024 generated image–caption pairs, then backpropagate through a fresh batch. The student is FLUX.2 klein base 4B with a rank-96 LoRA adapter.
+> Train a one-step image generator using a history of 1,024 student samples while backpropagating through just 64 fresh images per update.
 
-[Results](result/README.md) · [TensorBoard in Colab](https://colab.research.google.com/github/Bangchis/flux2-klein-kale-dv/blob/main/src/scripts/tensorboard.ipynb) · [Analysis](docs/analysis.md) · [Training and evaluation](docs/training.md) · [Data locations](data/README.md)
+## Highlights
 
-## Motivation
+- Reuse cached teacher images and captions without running the teacher during training.
+- Match each image with its caption so that swapping two prompts can change the training signal.
+- Control how much weight the critic gives individual teacher examples through a target effective sample size (ESS).
+- Compare a single joint critic with a panel of critics, one per image encoder.
 
-Matching images alone misses a student that swaps the outputs of “a cat” and “a dog”. We compare paired image and text features. The question is whether a critic that reweights teacher examples can improve on a uniform-weight MMD witness under the same sampling budget.
+## Overview
 
-As the student changes, a fixed temperature can produce nearly uniform weights. KALE-DV sets the temperature from the previous witness to target an effective sample size (ESS) fraction. This lets us study how the concentration of teacher weights affects learning. The method draws on the connection between KL and MMD in [KALE Flow](https://arxiv.org/abs/2106.08929). We use a [regularized Donsker–Varadhan objective](docs/analysis.md#what-the-controller-measures).
+How much can a generator learn when rendering new images is expensive? KALE-Matching uses a rolling history of generated images to estimate where the student differs from the teacher. A kernel critic scores each fresh batch, and the student learns from those scores. After each update, the trainer saves the batch’s features, drops the oldest entries and refits the critic.
 
-## December 2026 experiments
+The current implementation trains **FLUX.2 klein 4B** with LoRA. The [theory and pseudocode](docs/theory.md) explain how the critic works. The [experiment report](docs/experiments.md) compares KALE-Matching with FIFO MMD and the iRDM loss, including [quality and compute costs](docs/experiments.md#4-training-efficiency).
 
-On the joint kernel, changing FIFO MMD to KALE-DV with target ESS 0.30 raised HPSv2.1 from **0.2819 to 0.2922** and GenEval from **0.725 to 0.774**. Both runs used 1,984 updates of 64 images. These are single-seed, 512 px subset scores.
+## Usage
 
-![Preference and prompt-following scores across FIFO controls, bandwidths and references](result/figures/ablations.png)
-
-On three per-encoder kernels, the best validation FD-DINOv2 was **187** after 126,976 gradient images and 10.99 H100 GPU-hours. The iRDM loss used larger rollouts and fewer updates. The comparison below measures the two training recipes together. The four-step public model leads all six subset scores. [Checkpoint data](result/checkpoints.csv) · [Protocol and missing controls](docs/analysis.md)
-
-![DINOv2 FD by gradient images for two different rollout sizes](result/figures/budget.png)
-
-## Code map
-
-| Directory | Contents |
-| --- | --- |
-| [data/](data/) | External cache layout, reference IDs, example manifest |
-| [src/](src/) | [Student and sampling](src/kale_dv/models/), [data preparation](src/kale_dv/data/), [training](src/kale_dv/train/), [evaluation](src/kale_dv/eval/), [tests](src/tests/), [scripts](src/scripts/) |
-| [docs/](docs/) | [Training guide](docs/training.md), [experiment record](docs/experiments.md), [interpretation](docs/analysis.md) |
-| [result/](result/) | Checkpoint scores, training diagnostics, figures and TensorBoard instructions |
-
-## Quick start
-
-From the repository root, install the package in editable mode. The full CPU tests use the pinned RDM checkout and small fixtures.
+After [installation](#installation), try this four-point example on CPU. It shows why nearly uniform teacher weights can still give the student a different update direction from MMD.
 
 ```bash
-python -m pip install -e . torch numpy Pillow safetensors
-git clone https://github.com/vita-epfl/RDM.git ../RDM
-git -C ../RDM checkout 391e2749d8fa078ce3644be2ff9e5afe83ce7a61
-export PYTHONPATH="$(cd ../RDM && pwd)${PYTHONPATH:+:$PYTHONPATH}"
-python -m unittest discover -s src/tests -v
-python -m kale_dv.train.irdm --help
+python src/scripts/check_ess.py
 ```
 
-The figures and TensorBoard snapshot only need the [published CSV files](result/README.md). Full training requires the external teacher cache and GPU dependencies described in the [training guide](docs/training.md).
+The ESS fraction is about 0.99994, yet the two feature gradients have a cosine similarity of only 0.58. See the [gradient analysis](docs/experiments.md#52-gradient-checks) for details.
+
+To recreate the experiment figures in `docs/figures/` from the published tables, run
+
+```bash
+python src/scripts/plot_results.py
+```
+
+Both examples work without a GPU, teacher cache or model weights.
+
+### Train on two GPUs
+
+For the [three-encoder panel](docs/experiments.md#12-objectives-and-kernel-configurations), set `PANEL` to the [reference directory](src/kale_matching/data/panel_reference.py) built with `--sigma-scale 1.0` and `SHARDS` to the matching [teacher feature shards](src/kale_matching/data/encode_panel.py). The original teacher cache and checkpoints are stored externally.
+
+```bash
+torchrun --standalone --nproc-per-node=2 --module kale_matching.train.irdm \
+  --reference "$PANEL" --shards "$SHARDS" --out runs/panel_kale_1/run \
+  --lora --encoders inception mae siglip2 --loss kale --target-ess 0.30 \
+  --capacity 1024 --rollout 64 --microbatch 4 --steps 1984 --save-every 248
+```
+
+## Installation
+
+Use **Python 3.10 or later**. From the repository root, install the package and the dependencies for both CPU examples.
+
+```bash
+python -m pip install . torch matplotlib
+```
+
+For GPU training, use CUDA-compatible builds of PyTorch and torchvision. Install the [training dependencies](requirements.txt) and the pinned [RDM implementation](https://github.com/vita-epfl/RDM/tree/391e2749d8fa078ce3644be2ff9e5afe83ce7a61) with Git available on your system.
+
+```bash
+python -m pip install . -r requirements.txt \
+  "irdm @ git+https://github.com/vita-epfl/RDM.git@391e2749d8fa078ce3644be2ff9e5afe83ce7a61"
+```

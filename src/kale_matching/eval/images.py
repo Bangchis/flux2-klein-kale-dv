@@ -3,10 +3,10 @@ from contextlib import contextmanager
 
 import torch
 
-from kale_dv.data.artifacts import adapter_hash, read
-from kale_dv.data.cache import teacher_input
-from kale_dv.models.sampling import decode_grid, decode_latent
-from kale_dv.models.student import BASE, Student
+from kale_matching.data.artifacts import adapter_hash, read
+from kale_matching.data.cache import teacher_input
+from kale_matching.models.sampling import decode_grid, decode_latent
+from kale_matching.models.student import BASE, Student
 
 
 def save_image(path, x):

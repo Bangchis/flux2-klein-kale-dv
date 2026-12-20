@@ -5,8 +5,8 @@ import time
 
 import torch
 
-from kale_dv.models.features import ImageFeatures
-from kale_dv.models.student import BASE, Student
+from kale_matching.models.features import ImageFeatures
+from kale_matching.models.student import BASE, Student
 
 from .artifacts import adapter_hash, digest, read, tensor_hash, write
 

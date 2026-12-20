@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Official metrics (HPSv2.1+PickScore/IR aux, HPSv3, IR Table-1, DPG, GenEval) for one kale_dv row at 512, seed 42.
+# Official metrics (HPSv2.1+PickScore/IR aux, HPSv3, IR Table-1, DPG, GenEval) for one kale_matching row at 512, seed 42.
 # Gen: our model on all GPUs (official prompt sets/layouts). Score: unchanged official scorers, 4 groups spread over GPUs.
 # Resume-safe: existing PNGs and *_scores.json are skipped. env: JOB_OUT, OFFICIAL_ROW, OFFICIAL_LIMIT (0 = full), OFFICIAL_SUBSET=1 (fixed-stride ~3.7k-image subset).
 set -euo pipefail

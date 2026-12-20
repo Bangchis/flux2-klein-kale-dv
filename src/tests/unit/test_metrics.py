@@ -2,8 +2,8 @@ import unittest
 
 import torch
 
-from kale_dv.eval.metrics import paired_report, scores, summarize
-from kale_dv.eval.prompts import hpd_split
+from kale_matching.eval.metrics import paired_report, scores, summarize
+from kale_matching.eval.prompts import hpd_split
 
 
 class MetricTests(unittest.TestCase):

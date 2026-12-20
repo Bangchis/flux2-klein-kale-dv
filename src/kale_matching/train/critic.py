@@ -1,4 +1,4 @@
-"""Fit a KALE-DV or MMD witness and check its stationarity."""
+"""Fit a KALE-Matching or MMD witness and check its stationarity."""
 from dataclasses import dataclass
 import math
 

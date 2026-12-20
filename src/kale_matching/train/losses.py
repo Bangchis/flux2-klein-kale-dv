@@ -1,4 +1,4 @@
-"""KALE-DV critic objective and the student's loss on fresh samples."""
+"""KALE-Matching critic objective and the student's loss on fresh samples."""
 import math
 
 import torch

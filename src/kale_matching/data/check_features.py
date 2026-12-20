@@ -6,10 +6,10 @@ import statistics
 import torch
 from torch.nn import functional as F
 
-from kale_dv.kernel import Kernel, build_kernel, feature_bank
-from kale_dv.models.features import ImageFeatures
-from kale_dv.models.student import BASE, Student
-from kale_dv.train.losses import student_loss
+from kale_matching.kernel import Kernel, build_kernel, feature_bank
+from kale_matching.models.features import ImageFeatures
+from kale_matching.models.student import BASE, Student
+from kale_matching.train.losses import student_loss
 
 from .artifacts import read, write
 

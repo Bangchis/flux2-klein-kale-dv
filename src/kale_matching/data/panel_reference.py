@@ -8,7 +8,7 @@ from pathlib import Path
 
 import torch
 
-from kale_dv.data.cache import manifest
+from kale_matching.data.cache import manifest
 
 from .artifacts import digest, write
 

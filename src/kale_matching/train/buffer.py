@@ -1,7 +1,7 @@
 """Global FIFO of paired features with an incremental sum for critic fitting."""
 import torch
 
-from kale_dv.kernel import feature_bank
+from kale_matching.kernel import feature_bank
 
 
 class Buffer:

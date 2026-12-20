@@ -10,9 +10,9 @@ from unittest.mock import patch
 
 import torch
 
-from kale_dv.data.artifacts import digest, write
-from kale_dv.data.cache import prompt_id
-from kale_dv.eval import panel
+from kale_matching.data.artifacts import digest, write
+from kale_matching.data.cache import prompt_id
+from kale_matching.eval import panel
 
 
 class EvaluationTests(unittest.TestCase):
@@ -33,14 +33,14 @@ class EvaluationTests(unittest.TestCase):
             write(cache / "dinov2.pt", dict(generated=features, teacher=features, indices=test_ids,
                   ids=[prompt_id(rows[i]["caption"]) for i in test_ids], artifact_id="ref", seed=0, split="test"))
 
-            cmd = [sys.executable, "-m", "kale_dv.eval", "--checkpoint", "teacher25", "--split", "test",
+            cmd = [sys.executable, "-m", "kale_matching.eval", "--checkpoint", "teacher25", "--split", "test",
                    "--reference", str(root / "ref.pt"), "--pool", str(root / "pool.pt"),
                    "--manifest", str(index), "--device", "cpu", "--bootstrap", "0", "--out", str(root / "eval")]
             subprocess.run(cmd, cwd=repo, stdout=subprocess.PIPE, check=True)
             report = cache / "metrics.json"
             self.assertEqual(json.loads(report.read_text())["teacher_floor"]["n_per_side"], 3)
             table = root / "comparison.csv"
-            subprocess.run([sys.executable, "-m", "kale_dv.eval.collect", str(report), "--out", str(table)],
+            subprocess.run([sys.executable, "-m", "kale_matching.eval.collect", str(report), "--out", str(table)],
                            cwd=repo, check=True)
             with table.open(newline="") as f:
                 results = list(csv.DictReader(f))

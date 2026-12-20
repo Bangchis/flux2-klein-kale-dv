@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 import json
 
-from kale_dv.data.artifacts import read, write
+from kale_matching.data.artifacts import read, write
 
 from .buffer import Buffer
 
