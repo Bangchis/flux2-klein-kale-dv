@@ -12,8 +12,8 @@ import torch.multiprocessing as mp
 from torch import nn
 from torch.nn import functional as F
 
-from kale_dv.data.artifacts import read, write
-from kale_dv.train import irdm
+from kale_matching.data.artifacts import read, write
+from kale_matching.train import irdm
 
 torch.set_num_threads(1)
 NAMES = ["e1", "e2"]
@@ -157,7 +157,7 @@ class IrdmPaperTest(unittest.TestCase):
                 tiny_reference(root)
                 extra = [] if loss == "irdm" else critic_args(root, loss)
                 if loss == "fd":
-                    from kale_dv.train.fd import precompute
+                    from kale_matching.train.fd import precompute
                     precompute(root, root / "shards", NAMES, root / "stats.pt")
                     extra = ["--loss", "fd", "--lora", "--fd-prefill", "8", "--fd-stats", str(root / "stats.pt")]
                 store = dist.TCPStore("127.0.0.1", 0, is_master=True, wait_for_workers=False,
@@ -189,7 +189,7 @@ class PaperKernelCriticTest(unittest.TestCase):
         from rdm.compare.kernels import gamma_from_sigma
         from rdm.compare.nystrom import nystrom_attraction
         from rdm.train.references import load_reference_packs
-        from kale_dv.data.panel_reference import image_rows, load_shards, shard_positions
+        from kale_matching.data.panel_reference import image_rows, load_shards, shard_positions
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
             tau, phis = tiny_reference(root)
@@ -213,8 +213,8 @@ class PaperKernelCriticTest(unittest.TestCase):
     def test_mmd_first_step_is_self_normalized_witness(self):
         from rdm.train.joint_objective import JointObjective
         from rdm.train.references import load_reference_packs
-        from kale_dv.train.buffer import Buffer
-        from kale_dv.train.critic import fit_critic
+        from kale_matching.train.buffer import Buffer
+        from kale_matching.train.critic import fit_critic
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
             tau, phis = tiny_reference(root)

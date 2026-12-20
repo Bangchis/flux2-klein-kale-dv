@@ -3,10 +3,10 @@ from unittest.mock import Mock
 
 import torch
 
-from kale_dv.data.cache import prompt_id, split_rows
-from kale_dv.data.panel_reference import shard_positions
-from kale_dv.train.buffer import Buffer
-from kale_dv.train.step import sample_step
+from kale_matching.data.cache import prompt_id, split_rows
+from kale_matching.data.panel_reference import shard_positions
+from kale_matching.train.buffer import Buffer
+from kale_matching.train.step import sample_step
 
 
 class DataTests(unittest.TestCase):
@@ -48,8 +48,8 @@ class SafetensorsTests(unittest.TestCase):
         import tempfile
         from pathlib import Path
         from safetensors.torch import save_file
-        from kale_dv.data.artifacts import read
-        from kale_dv.data.cache import teacher_input
+        from kale_matching.data.artifacts import read
+        from kale_matching.data.cache import teacher_input
         with tempfile.TemporaryDirectory() as d:
             x = torch.randn(3, 128, 2, 2)
             save_file(dict(x_T=x, big=torch.zeros(3, 9)), str(Path(d) / "s.safetensors"))

@@ -10,7 +10,7 @@ from run import HERE, panel_path, path
 
 
 def call(module, *args):
-    subprocess.run([sys.executable, "-m", "kale_dv." + module, *map(str, args)], check=True)
+    subprocess.run([sys.executable, "-m", "kale_matching." + module, *map(str, args)], check=True)
 
 
 def main():

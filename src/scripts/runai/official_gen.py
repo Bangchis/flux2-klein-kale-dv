@@ -1,4 +1,4 @@
-"""Render the official benchmark prompt sets (HPSv2/HPSv3/IR/DPG/GenEval) with a kale_dv row at 512.
+"""Render the official benchmark prompt sets (HPSv2/HPSv3/IR/DPG/GenEval) with a kale_matching row at 512.
 
 Prompt lists and on-disk layouts come from the old official generators (imported, not copied), so the
 official scorers run unchanged. Per-image seed = seed + global index. Shard: list position % world == rank.
@@ -11,8 +11,8 @@ from pathlib import Path
 
 import torch
 
-from kale_dv.data.artifacts import read
-from kale_dv.eval.images import Images, save_image
+from kale_matching.data.artifacts import read
+from kale_matching.eval.images import Images, save_image
 
 import gen_hpsv2_ddmd
 import gen_metrics_ddmd

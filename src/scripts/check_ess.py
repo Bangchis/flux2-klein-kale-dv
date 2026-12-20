@@ -4,8 +4,8 @@ import math
 import torch
 from torch.nn.functional import cosine_similarity
 
-from kale_dv.kernel import Kernel, build_kernel
-from kale_dv.train.critic import solve
+from kale_matching.kernel import Kernel, build_kernel
+from kale_matching.train.critic import solve
 
 
 def main():

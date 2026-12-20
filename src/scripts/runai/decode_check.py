@@ -3,13 +3,13 @@ import json, sys
 from pathlib import Path
 import torch
 from diffusers import AutoencoderKLFlux2
-from kale_dv.data.cache import teacher_input
-from kale_dv.models.sampling import decode_grid
-from kale_dv.models.student import BASE
-from kale_dv.eval.images import save_image
+from kale_matching.data.cache import teacher_input
+from kale_matching.models.sampling import decode_grid
+from kale_matching.models.student import BASE
+from kale_matching.eval.images import save_image
 
 manifest, out, device = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
-from kale_dv.data.cache import manifest as load
+from kale_matching.data.cache import manifest as load
 rows = load(manifest)
 assert len(rows) == 100000, len(rows)
 picks = [0, 1, 12345, 99999]

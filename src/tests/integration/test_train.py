@@ -14,12 +14,12 @@ import torch.multiprocessing as mp
 from torch import nn
 from torch.nn import functional as F
 
-from kale_dv.data.artifacts import adapter_hash, read, write
-from kale_dv.data.cache import split_rows
-from kale_dv.data.prepare import make_bank
-from kale_dv.models.features import joint_features
-from kale_dv.train import loop
-from kale_dv.train.study import study
+from kale_matching.data.artifacts import adapter_hash, read, write
+from kale_matching.data.cache import split_rows
+from kale_matching.data.prepare import make_bank
+from kale_matching.models.features import joint_features
+from kale_matching.train import loop
+from kale_matching.train.study import study
 
 torch.set_num_threads(1)
 

@@ -1,4 +1,4 @@
-# KALE-DV experiments
+# KALE-Matching experiments
 
 Start with the **FLUX.2 Base 4B panel**. Run one 3-update smoke job before the six K=64 jobs. A run is one independent initialization. Each job uses both GPUs. Split work by run ID across nodes sharing one filesystem. The launcher prints commands by default only when invoked with `plan`. The `train` action launches jobs sequentially.
 
@@ -17,7 +17,7 @@ export ROOT=/mnt/runs/kale/flux-v1
 python experiments/run.py plan --root "$ROOT" --jobs p0
 ```
 
-Use distinct roots for FLUX, SD3.5, ImageNet, and any change to data or optimizer settings. Keep downloaded weights, teacher images, logs and credentials outside the checkout. [Configuration](icml2027.yaml) sets two H100s, microbatch 4 per rank, LoRA r96/α192 for T2I, Inception/MAE/SigLIP2 and a global FIFO of 1024. Pass the same `--config` to prepare and run if overriding. The standard evaluation needs external scoring weights and environments described in [training.md](../docs/training.md#evaluate).
+Use distinct roots for FLUX, SD3.5, ImageNet, and any change to data or optimizer settings. Keep downloaded weights, teacher images, logs and credentials outside the checkout. [Configuration](icml2027.yaml) sets two H100s, microbatch 4 per rank, LoRA r96/α192 for T2I, Inception/MAE/SigLIP2 and a global FIFO of 1024. Pass the same `--config` to prepare and run if overriding. The optional prompt scorers need their own weights and environments as described in section 3.
 
 ## 1. Get weights and reference data
 
@@ -25,7 +25,7 @@ The private 100k teacher bank and historical LoRA adapters are external. Choose 
 
 ### A. Existing December mount
 
-Set `RUNS` to the owner's mount. For a full inventory see [data locations](../data/README.md).
+Set `RUNS` to the owner's mount.
 
 ```bash
 export RUNS=/mnt/original
@@ -75,7 +75,7 @@ python experiments/run.py train --root "$ROOT" --jobs ess --resume
 There are 19 distinct FLUX jobs across these groups. Run only one method or a comma-separated list with `--jobs flux_fifo_k64_s0,flux_fresh_k64_s0`. Use `plan` to print every ID. Each production job attempts 63,488 gradient images. Record skips separately. Checkpoints are saved every 248, 31 or 8 steps and always at the final step. Seed 2 avoids overlap with seed 0 under the two-rank `seed + rank` sampler.
 
 - **Fresh** uses the iRDM objective on Base LoRA. Its GradCache includes two generator passes. The released four-step, full-transformer recipe is a different experiment.
-- **FIFO MMD** uses a uniform teacher. **KALE-DV** fits teacher weights using the same FIFO. At K=2048, the original rank-major gather retains the final 1024 examples for the next fit, all from rank 1. The current gradient uses all 2048. Set `balanced_fifo: true` in a separate configuration and output root to keep equal tails from both ranks. For a capacity control, set `capacity: 2048` for both FIFO methods.
+- **FIFO MMD** uses a uniform teacher. **KALE-Matching** fits teacher weights using the same FIFO. At K=2048, the original rank-major gather retains the final 1024 examples for the next fit, all from rank 1. The current gradient uses all 2048. Set `balanced_fifo: true` in a separate configuration and output root to keep equal tails from both ranks. For a capacity control, set `capacity: 2048` for both FIFO methods.
 - **FD** is an image-only EMA Fréchet baseline implemented here. It uses global GradCache features, population moments in FP64, diagonal ridge 1e-6, 10k no-grad warm-start examples, and retention `0.999 ** (K / 8)` per successful rollout. This matches the memory horizon in images. It applies a single EMA update per global rollout and self-normalizes each encoder. The historical private microstep recipe has not been reproduced. Report the distinction between marginal FD and joint image-text kernels.
 - **Fixed** calibrates each encoder once on its initial FIFO MMD witness, multiplies by 0.1, 1 or 10, and keeps the result. Compare all three at the same final step. Select B1 by validation FD. To run extra factors, change `--fixed-factor` and `--out` in a printed command.
 - **Replay** requires the complete seed-0 adaptive 0.30 trace including prefill. Fit 0 drives update 1. Fit 992 is recorded for cost parity. Fit a new critic on the new history using each recorded λ. The replay file hash is checked on resume. Schedules with skipped updates, gaps or wrong encoders are rejected. Compare replay with adaptive at **the same seed 2**. The target is calibrated on the previous accepted witness. Plot achieved ESS separately. Check solver failures before interpreting either curve.

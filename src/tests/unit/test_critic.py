@@ -4,11 +4,11 @@ import unittest
 import torch
 from torch.nn import functional as F
 
-from kale_dv.kernel import Kernel, build_kernel
-from kale_dv.models.features import joint_features
-from kale_dv.train.critic import ess_lambda, solve
-from kale_dv.train.losses import critic_objective, student_loss
-from kale_dv.train.study import select
+from kale_matching.kernel import Kernel, build_kernel
+from kale_matching.models.features import joint_features
+from kale_matching.train.critic import ess_lambda, solve
+from kale_matching.train.losses import critic_objective, student_loss
+from kale_matching.train.study import select
 
 
 class CriticTests(unittest.TestCase):

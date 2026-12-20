@@ -1,13 +1,12 @@
 """Rebuild the two public figures from the reported checkpoint summaries."""
-import csv
-from pathlib import Path
+from experiment_tables import REPORT, checkpoints
 
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.ticker import NullLocator
 
-RESULT = Path(__file__).resolve().parents[2] / "result"
+FIGURES = REPORT.parent / "figures"
 INK, GREY, GRID = "#132943", "#50647A", "#DBE4EC"
 TEAL, ORANGE, BLUE = "#00786C", "#B94A19", "#345EBA"
 plt.rcParams.update({"font.size": 11, "text.color": INK, "axes.labelcolor": GREY,
@@ -20,7 +19,7 @@ def save(fig, name, title, subtitle, note):
     fig.text(.045, .915, title, fontsize=18, weight="bold")
     fig.text(.045, .855, subtitle, color=GREY)
     fig.text(.045, .04, note, fontsize=10, color=GREY)
-    fig.savefig(RESULT / "figures" / name, dpi=170, facecolor="white")
+    fig.savefig(FIGURES / name, dpi=170, facecolor="white")
     plt.close(fig)
 
 
@@ -43,7 +42,7 @@ def budget(rows):
     ax.set_xlabel("Cumulative gradient images", labelpad=9)
     ax.set_ylabel("DINOv2 FD (lower is better)", labelpad=10)
     for name, label, color, marker in [
-        ("panel_kale_1", "KALE-DV  ·  64 images/update", TEAL, "o"),
+        ("panel_kale_1", "KALE-Matching  ·  64 images/update", TEAL, "o"),
         ("panel_irdm_1", "iRDM loss  ·  2,048 images/update", ORANGE, "s"),
     ]:
         data = sorted((int(r["gradient_images"]), float(r["fd_dinov2"]))
@@ -67,7 +66,7 @@ def ablations(rows):
         ("panel_kale_1", "Panel · σ 1.0", BLUE), ("panel_kale_2", "Panel · σ 2.0", BLUE),
         ("teacher25", "Teacher · 25 steps", GREY), ("four_step", "Public · 4 steps", GREY),
     ]
-    values = {r["run"]: r for r in rows if r["hpsv2_1"] and int(r["step"]) in (0, 1984)}
+    values = {r["run"]: r for r in rows if r.get("hpsv2_1") and int(r["step"]) in (0, 1984)}
     fig, axes = plt.subplots(1, 3, figsize=(11, 5.9))
     fig.subplots_adjust(left=.235, right=.96, top=.735, bottom=.16, wspace=.23)
     metrics = [("hpsv2_1", "HPSv2.1", 4), ("image_reward", "ImageReward", 3), ("geneval", "GenEval", 3)]
@@ -94,8 +93,7 @@ def ablations(rows):
 
 
 if __name__ == "__main__":
-    (RESULT / "figures").mkdir(exist_ok=True)
-    with (RESULT / "checkpoints.csv").open(encoding="utf-8", newline="") as stream:
-        rows = list(csv.DictReader(stream))
+    FIGURES.mkdir(exist_ok=True)
+    rows = checkpoints()
     budget(rows)
     ablations(rows)

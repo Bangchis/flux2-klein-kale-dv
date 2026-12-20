@@ -4,9 +4,9 @@ from unittest.mock import Mock
 
 import torch
 
-from kale_dv.data.check_features import reweight
-from kale_dv.models.features import joint_features
-from kale_dv.models.sampling import decode_grid, sample_one_step
+from kale_matching.data.check_features import reweight
+from kale_matching.models.features import joint_features
+from kale_matching.models.sampling import decode_grid, sample_one_step
 
 
 class ModelTests(unittest.TestCase):

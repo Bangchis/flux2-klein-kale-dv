@@ -6,7 +6,7 @@ set -euo pipefail
 source "$(dirname "$0")/env.sh"
 O=${JOB_OUT:?}; mkdir -p $O; exec > >(tee -a $O/job.log) 2>&1
 gpu_log $O/gpu_mem.csv
-train() { $PY -m torch.distributed.run --standalone --nproc-per-node=${IRDM_GPUS:-8} --module kale_dv.train.irdm --reference ${IRDM_REF:?} \
+train() { $PY -m torch.distributed.run --standalone --nproc-per-node=${IRDM_GPUS:-8} --module kale_matching.train.irdm --reference ${IRDM_REF:?} \
   --microbatch ${IRDM_MICRO:-8} --out $O/run --tensorboard $TB_ROOT/$(basename $O) ${IRDM_ARGS:-} "$@"; }
 if [[ ${IRDM_SMOKE:-0} == 1 ]]; then
   stage smoke_train; train --rollout 128 --steps 2 --save-every 2

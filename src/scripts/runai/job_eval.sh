@@ -8,7 +8,7 @@ REF=$(cat $RUNS/artifacts/full/REF.txt)
 failed=0
 for ROW in ${EVAL_ROWS//,/ }; do
   stage eval $ROW
-  if $PY -m kale_dv.eval --checkpoint $ROW --split val --reference $REF --pool $RUNS/artifacts/full/pool.pt \
+  if $PY -m kale_matching.eval --checkpoint $ROW --split val --reference $REF --pool $RUNS/artifacts/full/pool.pt \
        --manifest $MANIFEST --out $RUNS/eval_val --bootstrap ${EVAL_BOOTSTRAP:-0} | tee $O/last.out; then
     M=$(tail -1 $O/last.out); echo "$M" >> $O/metrics_paths.txt
     $PY $SCRIPTS/eval_to_tb.py "$M" $TB_ROOT

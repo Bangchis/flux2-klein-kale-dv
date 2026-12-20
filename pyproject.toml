@@ -3,11 +3,11 @@ requires = ["setuptools>=64"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "flux2-klein-kale-dv"
+name = "kale-matching"
 version = "0.1.0"
-description = "One-step FLUX.2 klein distillation with kernel critics"
+description = "One-step visual generation with regularized kernel critics"
 requires-python = ">=3.10"
 
 [tool.setuptools.packages.find]
 where = ["src"]
-include = ["kale_dv*"]
+include = ["kale_matching*"]

@@ -10,11 +10,11 @@ from unittest.mock import patch
 import torch
 import yaml
 
-from kale_dv.data.artifacts import read
-from kale_dv.data.imagenet import choose
-from kale_dv.data.experiment import split
-from kale_dv.models.transfer import SD35Student
-from kale_dv.train import fd, irdm, temperature
+from kale_matching.data.artifacts import read
+from kale_matching.data.imagenet import choose
+from kale_matching.data.experiment import split
+from kale_matching.models.transfer import SD35Student
+from kale_matching.train import fd, irdm, temperature
 from .test_irdm import args_for, critic_args, patched, tiny_reference, NAMES
 
 EXPERIMENTS = Path(__file__).resolve().parents[3] / "experiments"

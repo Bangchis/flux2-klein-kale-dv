@@ -71,7 +71,7 @@ def command(j, root, cfg, output, smoke=False):
     if d["images"] % j.k or j.k % (cfg["world"] * cfg["microbatch"]):
         raise ValueError("Nonintegral update count or microbatch count")
     base = path(root, "PMFH_INIT", d["base"]) if j.domain == "imagenet" else d["base"]
-    cmd = ["torchrun", "--standalone", f"--nproc-per-node={cfg['world']}", "--module", "kale_dv.train.irdm",
+    cmd = ["torchrun", "--standalone", f"--nproc-per-node={cfg['world']}", "--module", "kale_matching.train.irdm",
            "--backbone", j.domain, "--base", base, "--reference", panel_path(root), "--out", output / j.name,
            "--loss", j.loss, "--encoders", *cfg["encoders"], "--microbatch", cfg["microbatch"], "--seed", j.seed,
            "--steps", 3 if smoke else d["images"] // j.k, "--save-every", 1 if smoke else d["save_every"][j.k],
@@ -116,7 +116,7 @@ def check(j, root, cfg, cmd):
         raise FileNotFoundError(arg("--shards"))
     if j.domain == "imagenet":
         files.append(arg("--base"))
-        from kale_dv.data.experiment import sha
+        from kale_matching.data.experiment import sha
         init_hash = sha(arg("--base"))
         meta_path = root / "init.json"
         if meta_path.is_file() and json.loads(meta_path.read_text())["sha256"] != init_hash:
@@ -162,11 +162,11 @@ def evaluate(j, root, out, split, extra, final_only):
         raise FileNotFoundError(end)
     dest = out / "eval" / j.name / split
     if j.domain == "imagenet":
-        subprocess.run([sys.executable, "-m", "kale_dv.eval.imagenet", "--checkpoint", str(end),
+        subprocess.run([sys.executable, "-m", "kale_matching.eval.imagenet", "--checkpoint", str(end),
                         "--out", str(dest / "metrics.json"), *extra], check=True)
         return
     for ckpt in [end] if final_only or split == "test" else sorted(src.glob("step-*.pt")):
-        cmd = [sys.executable, "-m", "kale_dv.eval", "--reference", path(root, "REF", "eval_reference.pt"),
+        cmd = [sys.executable, "-m", "kale_matching.eval", "--reference", path(root, "REF", "eval_reference.pt"),
                "--pool", path(root, "EVAL_POOL", "eval_pool.pt"), "--manifest", path(root, "MANIFEST", "teacher.jsonl"),
                "--checkpoint", ckpt, "--split", split, "--out", dest / ckpt.stem,
                "--seed", "0", "--bootstrap", "0"]
