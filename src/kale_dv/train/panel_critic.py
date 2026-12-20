@@ -41,6 +41,10 @@ class PanelCritic:
     def __init__(self, refs, pool, args, rank, world, device):
         self.rank, self.world, self.device = rank, world, device
         self.capacity = args.capacity
+        self.schedule = getattr(args, "schedule", None)
+        self.factor = getattr(args, "fixed_factor", None)
+        self.fit_step = 0
+        self.balanced = getattr(args, "balanced_fifo", False)
         self.config = {"lambda": None, "reference_mode": "global", "max_iter": args.max_iter,
                        "target_ess": args.target_ess if args.loss == "kale" else None}
         self.owners = {name: i % world for i, name in enumerate(refs)}
@@ -75,10 +79,22 @@ class PanelCritic:
         self._fit(first=True)
 
     def _fit(self, first=False):
+        self.calibration_s = 0.
         for name, owner in self.owners.items():
             if owner == self.rank:
                 previous = None if first else self.betas[name]
-                fit = fit_critic(self.kernels[name], self.buffers[name], self.config, previous=previous)
+                config = self.config.copy()
+                if self.schedule is not None:
+                    config.update(target_ess=None)
+                    config["lambda"] = self.schedule[self.fit_step][name]
+                elif self.factor is not None:
+                    if first:
+                        config["fixed_factor"] = self.factor
+                    else:
+                        config.update(target_ess=None)
+                        config["lambda"] = self.stats[name][CRITIC_KEYS.index("lambda")].item()
+                fit = fit_critic(self.kernels[name], self.buffers[name], config, previous=previous)
+                self.calibration_s += fit.metrics["calibration_s"]
                 self.betas[name].copy_(fit.beta)
                 values = [math.nan if fit.metrics[k] is None else fit.metrics[k] for k in CRITIC_KEYS]
                 self.stats[name].copy_(torch.tensor(values, dtype=torch.float64))
@@ -103,11 +119,19 @@ class PanelCritic:
             dist.all_reduce(total)
         return total.item(), {n: torch.cat([p[n] for p in parts]) for n in self.kernels}
 
-    def refresh(self, features, ids):
+    def refresh(self, features, ids, step=None):
+        self.fit_step = self.fit_step + 1 if step is None else step
+        if self.balanced and len(ids) * self.world > self.capacity:
+            keep = self.capacity // self.world
+            ids = ids[-keep:]
+            features = {n: z[-keep:] for n, z in features.items()}
         ids = gather(ids.to(self.device), self.world)
         for name, buffer in self.buffers.items():
             buffer.append(gather(features[name], self.world), ids)
         self._fit()
+        return self.logs()
+
+    def logs(self):
         return {f"{key}/{name}": value if math.isfinite(value) else None
                 for name, stats in self.stats.items() for key, value in zip(CRITIC_KEYS, stats.tolist())}
 

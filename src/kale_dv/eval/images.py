@@ -31,12 +31,20 @@ class Images:
                            torch_dtype=torch.bfloat16).to(device)
         elif label != "teacher25":
             state = None if label == "initial" else read(label)
+            if pool.get("panel_only") and (state is None or state["config"]["arm"] != "irdm_paper"):
+                raise ValueError("This lightweight pool only supports panel checkpoints")
             if state is not None and state["config"]["arm"] == "irdm_paper":
                 # Paper-trainer checkpoint (full DiT, or LoRA adapter): its own reference and base, no pool.
                 c = state["config"]
                 self.hours, self.grad_images = state["gpu_hours"], state["images_with_grad"]
-                self.student = Student(device, base=c["base"], seed=c["seed"], timestep=c["timestep"],
-                                       full=not c.get("lora"), text_len=c["text_len"])
+                if c.get("backbone") == "sd35":
+                    from kale_dv.models.transfer import SD35Student
+                    self.student = SD35Student(device, c["base"], c["seed"])
+                elif c.get("backbone") == "imagenet":
+                    raise ValueError("Run RDM eval-imagenet on the exported model")
+                else:
+                    self.student = Student(device, base=c["base"], seed=c["seed"], timestep=c["timestep"],
+                                           full=not c.get("lora"), text_len=c["text_len"])
                 if c.get("lora"):
                     self.student.load_adapter(state["adapter"])
                     self.identity = adapter_hash(self.student.adapter_state())

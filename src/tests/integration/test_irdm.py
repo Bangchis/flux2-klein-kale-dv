@@ -151,11 +151,15 @@ class IrdmPaperTest(unittest.TestCase):
         def both_streams(n, population, seed, step, rank):
             return tuple(torch.cat(p) for p in zip(*[draw(n // 2, population, seed, step, r) for r in (0, 1)]))
 
-        for loss in ("irdm", "kale"):
+        for loss in ("irdm", "kale", "fd"):
             with self.subTest(loss=loss), tempfile.TemporaryDirectory() as d:
                 root = Path(d)
                 tiny_reference(root)
                 extra = [] if loss == "irdm" else critic_args(root, loss)
+                if loss == "fd":
+                    from kale_dv.train.fd import precompute
+                    precompute(root, root / "shards", NAMES, root / "stats.pt")
+                    extra = ["--loss", "fd", "--lora", "--fd-prefill", "8", "--fd-stats", str(root / "stats.pt")]
                 store = dist.TCPStore("127.0.0.1", 0, is_master=True, wait_for_workers=False,
                                       timeout=timedelta(seconds=30), use_libuv=False)
                 children = mp.spawn(worker, args=(root, store.port, extra), nprocs=2, join=False)

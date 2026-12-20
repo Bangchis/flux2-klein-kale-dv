@@ -1,6 +1,7 @@
 """Fit a KALE-DV or MMD witness and check its stationarity."""
 from dataclasses import dataclass
 import math
+import time
 
 import torch
 
@@ -107,13 +108,17 @@ def fit_critic(kernel, buffer, config, previous=None):
     regularization = math.inf if config["lambda"] is None else config["lambda"]
     ref_ids = buffer.ids if config["reference_mode"] == "matched" else None
     fake_mean = buffer.feature_sum / buffer.capacity
+    calibration_s = 0.
     if config.get("target_ess") is not None:
+        start = time.perf_counter()
         # Calibrate on the previous accepted witness (MMD at step zero).
         # The newly fitted witness can have a different realized ESS.
         ref = kernel.ref if ref_ids is None else kernel.ref[ref_ids]
         witness = fake_mean.to(ref) - ref.mean(0) if previous is None else previous.to(ref)
-        regularization = ess_lambda(ref @ witness, config["target_ess"])
+        regularization = ess_lambda(ref @ witness, config["target_ess"]) * config.get("fixed_factor", 1.)
+        calibration_s = time.perf_counter() - start
     fit = solve(kernel, fake_mean, regularization, previous=previous, ref_indices=ref_ids,
                 max_iter=config["max_iter"])
     fit.metrics["lambda"] = None if regularization == math.inf else regularization
+    fit.metrics["calibration_s"] = calibration_s
     return fit

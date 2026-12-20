@@ -1,0 +1,30 @@
+# All paths come from --root or environment overrides. Keep a separate root per domain/cache.
+world: 2
+microbatch: 4
+encoders: [inception, mae, siglip2]
+capacity: 1024
+max_iter: 1000
+grad_divisor: 1280
+clip: 4.0
+fd_decay: 0.999
+fd_prefill: 10000
+# Original rank-major queue by default. Use a separate root for a balanced sensitivity run.
+balanced_fifo: false
+flux:
+  base: black-forest-labs/FLUX.2-klein-base-4B
+  landmarks: 8192
+  lr: 2.83e-6
+  images: 63488
+  save_every: {64: 248, 512: 31, 2048: 8}
+sd35:
+  base: stabilityai/stable-diffusion-3.5-medium
+  landmarks: 8192
+  lr: 2.83e-6
+  images: 63488
+  save_every: {64: 248}
+imagenet:
+  base: checkpoints/post-trained/pMF-H_FD-SIM.pth
+  landmarks: 4096
+  lr: 1.6e-6
+  images: 65536
+  save_every: {64: 256}

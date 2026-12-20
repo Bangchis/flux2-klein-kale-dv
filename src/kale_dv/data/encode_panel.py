@@ -9,7 +9,7 @@ from kale_dv.models.features import SIGLIP, irdm_battery, irdm_text
 from kale_dv.models.sampling import decode_grid, decode_latent
 from kale_dv.models.student import BASE
 
-from .artifacts import write
+from .artifacts import digest, read, write
 from .cache import manifest, teacher_input
 
 
@@ -23,16 +23,20 @@ def main():
     p.add_argument("--limit", type=int, default=0)
     p.add_argument("--batch", type=int, default=32)
     p.add_argument("--device", default="cuda")
+    p.add_argument("--encoders", nargs="+")
+    p.add_argument("--bf16", action="store_true")
     a = p.parse_args()
     path = a.out / f"shard_{a.rank:02d}of{a.world:02d}.pt"
-    if path.exists():
-        print("exists", path); return
     rows = manifest(a.manifest)
+    source = digest([rows, a.encoders, a.bf16, a.limit, a.world, a.rank])
+    if path.exists():
+        if read(path).get("source") != source:
+            raise ValueError(f"Unverified or stale shard {path}. Use a new output directory.")
+        print("exists", path); return
     ids = [i for i in range(len(rows)) if i % a.world == a.rank][:a.limit or None]
     text = irdm_text([rows[i]["caption"] for i in ids], a.device)
-    from diffusers import AutoencoderKLFlux2
-    vae = AutoencoderKLFlux2.from_pretrained(BASE, subfolder="vae", torch_dtype=torch.bfloat16).to(a.device).eval()
-    battery = irdm_battery(a.device)
+    vae = None
+    battery = irdm_battery(a.device, bf16=a.bf16, names=a.encoders)
     feats = {n: [] for n in battery.names}
     for start in range(0, len(ids), a.batch):
         batch = [teacher_input(rows[i], a.manifest.parent) for i in ids[start:start + a.batch]]
@@ -41,6 +45,10 @@ def main():
         x = torch.stack([v for _, v in batch]).to(a.device)
         kind = batch[0][0]
         if kind != "rgb":
+            if vae is None:
+                from diffusers import AutoencoderKLFlux2
+                vae = AutoencoderKLFlux2.from_pretrained(
+                    BASE, subfolder="vae", torch_dtype=torch.bfloat16).to(a.device).eval()
             x = decode_grid(vae, x) if kind == "flux_grid" else decode_latent(vae, x)
         for n, f in battery(x).items():
             feats[n].append(f.float().cpu())
@@ -48,7 +56,7 @@ def main():
             print(f"rank {a.rank}: {start + len(x)}/{len(ids)}", flush=True)
     image = {n: torch.cat(v) for n, v in feats.items()}
     write(path, dict(indices=torch.tensor(ids), text=text, text_tower=SIGLIP, encoders=battery.names,
-                     image=image))
+                     image=image, source=source, bf16=a.bf16, manifest_hash=digest(rows)))
     print("ENCODE_DONE", path, {n: tuple(v.shape) for n, v in image.items()})
 
 

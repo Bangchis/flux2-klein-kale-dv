@@ -60,9 +60,16 @@ def main():
     train = shard_positions(shards, rows)
     tau = torch.cat([s["text"] for s in shards])[train]
     names = shards[0]["encoders"]
+    for block in shards:
+        if block["encoders"] != names or block.get("bf16") != shards[0].get("bf16"):
+            raise ValueError("Different encoder lists or precision across shards")
+        if block.get("manifest_hash", split_info["manifest_hash"]) != split_info["manifest_hash"]:
+            raise ValueError("Shards and split use different manifests")
     config = dict(encoders=names, text_tower=shards[0]["text_tower"], sigma_scale=a.sigma_scale, s_txt=a.s_txt,
                   landmarks=a.landmarks, median_subsample=a.median_subsample, kmeans_iters=a.kmeans_iters,
                   fit_n=200000, krr_n=100000, jitter=1e-6, seed=a.seed, manifest_hash=split_info["manifest_hash"])
+    if "bf16" in shards[0]:
+        config["bf16"] = shards[0]["bf16"]
     directory = a.out / digest(dict(config=config, split=split_info["split"]))[:16]
     records = manifest(a.manifest)
     if digest(records) != split_info["manifest_hash"]:
@@ -85,6 +92,7 @@ def main():
         print(n, summary[n], flush=True)
     write(directory / "panel.json", dict(config=config, train_rows=len(train), encoders=summary, split=str(a.split)))
     print("PANEL_DONE", directory)
+    (a.out / "PANEL.txt").write_text(str(directory.resolve()), encoding="utf-8")
 
 
 if __name__ == "__main__":

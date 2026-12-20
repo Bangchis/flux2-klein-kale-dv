@@ -1,5 +1,7 @@
 # KALE-DV on FLUX.2 klein
 
+**[Experiment guide](experiments/README.md)** · [19-run FLUX plan and transfer pilots](experiments/run.py) · [Configuration](experiments/icml2027.yaml) · [Cost and quality reports](experiments/report.py)
+
 Can a one-step generator learn from a large set of cached teacher images while rendering only 64 fresh images per update? We fit a kernel critic to a rolling history of 1,024 generated image–caption pairs, then backpropagate through a fresh batch. The student is FLUX.2 klein base 4B with a rank-96 LoRA adapter.
 
 [Results](result/README.md) · [TensorBoard in Colab](https://colab.research.google.com/github/Bangchis/flux2-klein-kale-dv/blob/main/src/scripts/tensorboard.ipynb) · [Analysis](docs/analysis.md) · [Training and evaluation](docs/training.md) · [Data locations](data/README.md)
@@ -34,7 +36,7 @@ On three per-encoder kernels, the best validation FD-DINOv2 was **187** after 12
 From the repository root, install the package in editable mode. The full CPU tests use the pinned RDM checkout and small fixtures.
 
 ```bash
-python -m pip install -e . torch numpy Pillow safetensors
+python -m pip install -e . torch numpy Pillow safetensors PyYAML matplotlib
 git clone https://github.com/vita-epfl/RDM.git ../RDM
 git -C ../RDM checkout 391e2749d8fa078ce3644be2ff9e5afe83ce7a61
 export PYTHONPATH="$(cd ../RDM && pwd)${PYTHONPATH:+:$PYTHONPATH}"

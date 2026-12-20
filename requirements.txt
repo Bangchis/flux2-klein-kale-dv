@@ -15,3 +15,5 @@ tqdm
 open_clip_torch
 tensorboard
 matplotlib
+PyYAML>=6
+huggingface_hub
