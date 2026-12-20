@@ -30,7 +30,7 @@ $$
 The resulting inner product is precisely the regularized Nyström kernel
 
 $$
-\widetilde k(z,z')=u(z)^\top u(z')
+k_{Nys}(z,z')=u(z)^\top u(z')
 =k(Z,z)^\top(K+\delta I)^{-1}k(Z,z').
 $$
 
@@ -127,9 +127,9 @@ $$
 
 Both terms are nonnegative and vanish together at $\beta^*$ and $w=w(\beta^*)$. This also proves $V_\lambda(m)=0$ exactly when $m=\bar u$, the uniform reference mean. Different underlying distributions can share a finite feature mean.
 
-For comparison, the squared maximum mean discrepancy (MMD) for $\widetilde k$ is $\lVert m-\bar u\rVert^2$. The dual form shows exactly when that quantity governs the cost.
+For comparison, the squared maximum mean discrepancy (MMD) for $k_{Nys}$ is $\lVert m-\bar u\rVert^2$. The dual form shows exactly when that quantity governs the cost.
 
-- **Large temperature.** Comparing the minimum with the cost at $q$ forces $\mathrm{KL}(w\Vert q)\to 0$ as $\lambda\to\infty$. The witness approaches $m-\bar u$ and the value approaches $\tfrac12\lVert m-\bar u\rVert^2$, half the squared MMD for $\widetilde k$.
+- **Large temperature.** Comparing the minimum with the cost at $q$ forces $\mathrm{KL}(w\Vert q)\to 0$ as $\lambda\to\infty$. The witness approaches $m-\bar u$ and the value approaches $\tfrac12\lVert m-\bar u\rVert^2$, half the squared MMD for $k_{Nys}$.
 - **Small temperature.** Since $\mathrm{KL}(w\Vert q)\leq\log N$, the penalty vanishes uniformly as $\lambda\downarrow0$. The scaled value $V_\lambda$ approaches half the squared distance from $m$ to the convex hull of the reference vectors, the set of all their weighted means.
 
 ### 2.5 Generator gradient
@@ -160,7 +160,7 @@ Let $B$ recent representations $z_1,\ldots,z_B$ form a first-in, first-out (FIFO
 
 $$
 h_{\beta^*}(z)
-=\frac{1}{B}\sum_{j=1}^B\widetilde k(z,z_j)
+=\frac{1}{B}\sum_{j=1}^B k_{Nys}(z,z_j)
 -\sum_{i=1}^N w_i(\beta^*)\,u(z)^\top u_i.
 $$
 
