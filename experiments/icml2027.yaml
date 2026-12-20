@@ -10,6 +10,12 @@ fd_decay: 0.999
 fd_prefill: 10000
 # Original rank-major queue by default. Use a separate root for a balanced sensitivity run.
 balanced_fifo: false
+# Table 6 batch sweep. Separate run IDs protect all earlier 63,488-image jobs.
+chart:
+  images: 126976
+  save_every: {64: 248, 512: 31, 2048: 31}
+  # At K=2048, retain 512 rows per GPU for the next fit. All 2048 get gradients.
+  balanced_fifo: true
 flux:
   base: black-forest-labs/FLUX.2-klein-base-4B
   landmarks: 8192

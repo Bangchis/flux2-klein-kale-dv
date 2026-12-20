@@ -1,6 +1,8 @@
 # KALE-Matching experiments
 
-Start with the **FLUX.2 Base 4B panel**. Run one 3-update smoke job before the six K=64 jobs. A run is one independent initialization. Each job uses both GPUs. Split work by run ID across nodes sharing one filesystem. The launcher prints commands by default only when invoked with `plan`. The `train` action launches jobs sequentially.
+**Start with the [batch-size chart](#2-priority-batch-size-chart) for FLUX.2 klein base 4B.** Compare iRDM and KALE-Matching at the same global batch and update count. Each job uses both GPUs. Run distinct IDs on separate nodes sharing one filesystem. The `plan` action only prints commands. The `train` action launches jobs sequentially.
+
+The `p0` group now contains the four missing [Table 6](../docs/experiments.md#42-quality-over-training) settings at 126,976 gradient images. The previous six K=64 jobs are available as `controls64`. The original 63,488-image studies keep their paths and settings.
 
 ## Install on Linux
 
@@ -34,10 +36,9 @@ export REF="$(cat "$RUNS/artifacts/full/REF.txt")"
 export EVAL_POOL="$RUNS/artifacts/full/pool.pt"
 export PANEL="$RUNS/panel_irdm/merge_12050245/ref/a8d5f76c6bf0a03e"
 export SHARDS="$RUNS/panel_irdm/shards"
-python experiments/prepare.py fd --root "$ROOT"
 ```
 
-The trainer reads the panel's caption pool. The evaluator uses the separate joint pool. Check the saved shard precision against the intended run. If only the teacher manifest is available, keep `MANIFEST`, unset the other four variables and run the panel and FD commands below.
+The trainer reads the panel's caption pool. The evaluator uses the separate joint pool. Check the saved shard precision against the intended run. If only the teacher manifest is available, keep `MANIFEST`, unset the other four variables and run the panel command below. Use the six-run comparison for a rebuilt panel.
 
 ### B. Build a new teacher bank
 
@@ -49,17 +50,65 @@ python experiments/prepare.py download --root "$ROOT"
 python experiments/prepare.py coco --root "$ROOT" --count 100000
 python experiments/prepare.py teacher --root "$ROOT" --batch 4 --steps 25 --guidance 4
 python experiments/prepare.py panel --root "$ROOT" --shard-count 8
-python experiments/prepare.py fd --root "$ROOT"
 ```
 
 The download stage warms the configured [FLUX model](https://huggingface.co/black-forest-labs/FLUX.2-klein-base-4B) and [SigLIP2 text](https://huggingface.co/google/siglip2-so400m-patch16-256). Other towers, including DINOv2, load on first use. Teacher generation writes RGB PNGs and resumes missing images using per-row seeds. The panel command builds split metadata, encodes shards sequentially and merges scale-1 Nyström bundles. It writes a lightweight evaluation bank for panel checkpoints only. To audit external prompt overlap, pass `--external-prompts /data/geneval.jsonl /data/hpd.json` to `panel`. The split check rejects overlapping train prompts. The default holdout is 2500 per split. Keep at least as many train rows as landmarks. FD stats use only train image features.
 
-## 2. Run the matched FLUX matrix
+## 2. Priority batch-size chart
+
+Plot **validation FD-DINOv2** on 2,500 paired teacher and student images against global training batch size. This is the feature metric in section 4.2. Inception FID uses a different feature space. Use the panel at bandwidth 1× throughout. Keep seed 0, the three encoders, learning rate, LoRA initialization and gradient divisor 1,280 fixed. Pair prompts and noise across methods at each batch size. Score the exact budget checkpoint even if an earlier score looks better.
+
+| Batch | Updates | iRDM | KALE-Matching, ESS 0.30 |
+| ---: | ---: | --- | --- |
+| 64 | 1,984 | **Run first** | 187 in Table 6 |
+| 512 | 248 | Run | Run |
+| 2,048 | 62 | 1,860 in Table 6 | **Run first** |
+
+All six settings use 126,976 gradient images. The two historical measurements came from different batch sizes. They cannot establish a winner at any single batch. Prefill and GradCache forwards affect GPU-hours separately. At batch 2,048 all images receive gradients. The next KALE-Matching fit retains 512 rows from each GPU in the 1,024-row FIFO. This balanced retention is enabled for the chart. At smaller batches it leaves the original FIFO behavior unchanged.
+
+### Original teacher bank and panel
+
+Use route A with the original evaluation reference. Verify the IDs, training settings, hardware and precision before including the two historical points. Check the crossed settings with three updates first. No FD-loss statistics, GenEval detector or ImageReward environment is required for this chart.
 
 ```bash
 python experiments/run.py check --root "$ROOT" --jobs p0
+python experiments/run.py train --root "$ROOT" --jobs cross --smoke
+python experiments/run.py train --root "$ROOT" --jobs p0 --resume
+python experiments/run.py eval --root "$ROOT" --jobs p0 --final-only
+python experiments/report.py --root "$ROOT" --chart --table6
+```
+
+The `cross` group runs `chart_fresh_k64_s0` followed by `chart_a30_k2048_s0`. The `middle` group runs `chart_fresh_k512_s0` and `chart_a30_k512_s0`. These groups together form `p0`. To split work between two nodes, give each node one group or a distinct run ID. The `anchors` group reruns the two historical settings. Use `--resume` when expanding from `p0` to `chart` on the same bank.
+
+### Rebuilt bank or fully paired rerun
+
+Run all six with the same teacher, including both anchors. Use this mode for the final controlled comparison. The command order starts with the four missing runs.
+
+```bash
+python experiments/run.py check --root "$ROOT" --jobs chart
+python experiments/run.py train --root "$ROOT" --jobs cross --smoke
+python experiments/run.py train --root "$ROOT" --jobs chart --resume
+python experiments/run.py eval --root "$ROOT" --jobs chart
+python experiments/report.py --root "$ROOT" --chart
+```
+
+The default chart evaluation scores 63,488 and 126,976 images. Use `--final-only` for the primary chart or `--all-checkpoints` for every saved milestone. Table 6 has no 1× panel iRDM score at 63,488 images. The joint score at that budget uses a different kernel.
+
+### Read the results
+
+Find `fd_vs_batch.png` and its vector PDF in `$ROOT/runs/reports/val/batch/`. The secondary plot has suffix `_63488`. The optional `--table6` mode writes to `batch_with_table6/`, checks the original panel name and reference prefix against new evaluations, and marks historical observations with open symbols. New measurements take precedence. The report leaves gaps for missing scores and rejects mismatched sample hashes, evaluation banks and skipped updates before a scored point.
+
+Use `batch_size.csv` for the six rows per budget and their sources. In `paired_fd.csv`, negative `kale_minus_irdm` favors KALE-Matching. Positive values favor iRDM. Examine all three pairs before making any claim about the sweep. These single-seed differences do not measure seed variation. See `training.csv` for costs and `checkpoints.csv` for all local scores.
+
+## Earlier FLUX efficiency and ESS studies
+
+The following commands implement the original 63,488-image controls on separate run IDs. The `fd` preparation step is needed only for the FD-loss baseline.
+
+```bash
+python experiments/prepare.py fd --root "$ROOT"
+python experiments/run.py check --root "$ROOT" --jobs controls64
 python experiments/run.py train --root "$ROOT" --jobs flux_a30_k64_s0 --smoke
-python experiments/run.py train --root "$ROOT" --jobs p0
+python experiments/run.py train --root "$ROOT" --jobs controls64
 python experiments/run.py train --root "$ROOT" --jobs efficiency --resume
 python experiments/run.py train --root "$ROOT" --jobs ess --resume
 ```
@@ -68,11 +117,11 @@ python experiments/run.py train --root "$ROOT" --jobs ess --resume
 
 | Group | Runs | Update budget |
 |---|---|---|
-| p0 | a30, fifo, fresh, a10, a70, fd at K=64 | 992 each |
+| controls64 | a30, fifo, fresh, a10, a70, fd at K=64 | 992 each |
 | efficiency | fresh, fd, fifo, a30 at K=64, 512 and 2048 | 992, 124 and 31 respectively |
 | ess | a10, a30, a70, fix01, fix1, fix10 on seed 0, then a30 and replay on seed 2 | 992 each |
 
-There are 19 distinct FLUX jobs across these groups. Run only one method or a comma-separated list with `--jobs flux_fifo_k64_s0,flux_fresh_k64_s0`. Use `plan` to print every ID. Each production job attempts 63,488 gradient images. Record skips separately. Checkpoints are saved every 248, 31 or 8 steps and always at the final step. Seed 2 avoids overlap with seed 0 under the two-rank `seed + rank` sampler.
+There are 19 distinct FLUX jobs across these earlier groups. Use `plan --jobs all` to print these 19 IDs. The six chart runs are separate. Run one method or a comma-separated list with `--jobs flux_fifo_k64_s0,flux_fresh_k64_s0`. Each production job in this earlier study attempts 63,488 gradient images. Record skips separately. Checkpoints are saved every 248, 31 or 8 steps and always at the final step. Seed 2 avoids overlap with seed 0 under the two-rank `seed + rank` sampler.
 
 - **Fresh** uses the iRDM objective on Base LoRA. Its GradCache includes two generator passes. The released four-step, full-transformer recipe is a different experiment.
 - **FIFO MMD** uses a uniform teacher. **KALE-Matching** fits teacher weights using the same FIFO. At K=2048, the original rank-major gather retains the final 1024 examples for the next fit, all from rank 1. The current gradient uses all 2048. Set `balanced_fifo: true` in a separate configuration and output root to keep equal tails from both ranks. For a capacity control, set `capacity: 2048` for both FIFO methods.

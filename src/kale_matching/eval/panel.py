@@ -52,6 +52,8 @@ def evaluate(a):
     split_at = len(y) // 2
     floor = scores(y[:split_at], y[-split_at:])
     out = dict(checkpoint=a.checkpoint, split=a.split, seed=a.seed, gpu_hours=model.hours,
+               artifact_id=bank["artifact_id"], manifest_hash=bank["manifest_hash"],
+               split_hash=digest(list(idx)), n_eval=len(idx),
                gradient_images=model.grad_images, bootstrap_draws=a.bootstrap,
                scores={}, paired_differences={},
                teacher_floor=dict(n_per_side=split_at, fd_dinov2=floor[0].item(), kid_dinov2=floor[1].item()))

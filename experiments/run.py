@@ -13,6 +13,13 @@ import yaml
 
 HERE = Path(__file__).resolve().parent
 SOURCE = "flux_a30_k64_s0"
+CHART_IMAGES = 126_976
+BATCHES = (64, 512, 2048)
+METHODS = {"fresh": "iRDM", "a30": "KALE-Matching"}
+CHART_ENCODERS = ("inception", "mae", "siglip2")
+CHART_SETTINGS = dict(base="black-forest-labs/FLUX.2-klein-base-4B", landmarks=8192, lr=2.83e-6,
+                      world=2, microbatch=4, grad_divisor=1280, clip=4)
+CHART_FIFO = dict(capacity=1024, max_iter=1000, balanced_fifo=True)
 
 
 @dataclass(frozen=True)
@@ -21,10 +28,12 @@ class Job:
     tag: str
     k: int = 64
     seed: int = 0
+    chart: bool = False
 
     @property
     def name(self):
-        return f"{self.domain}_{self.tag}_k{self.k}_s{self.seed}"
+        prefix = "chart" if self.chart else self.domain
+        return f"{prefix}_{self.tag}_k{self.k}_s{self.seed}"
 
     @property
     def loss(self):
@@ -41,14 +50,25 @@ def grid(domain):
     return items
 
 
+def chart_grid():
+    # Table 6, panel 1x. Missing extremes first, then the middle and two replications.
+    return [Job("flux", tag, k, chart=True) for tag, k in (
+        ("fresh", 64), ("a30", 2048), ("fresh", 512), ("a30", 512),
+        ("a30", 64), ("fresh", 2048))]
+
+
 def select(domain, spec):
     jobs = grid(domain)
-    if not spec or spec == "all":
+    if spec == "all" or (not spec and domain != "flux"):
         return jobs
-    groups = {"p0": jobs[:6], "efficiency": [j for j in jobs if j.tag in ("a30", "fresh", "fifo", "fd") and j.seed == 0],
+    chart = chart_grid()
+    groups = {"chart": chart, "p0": chart[:4], "cross": chart[:2], "middle": chart[2:4], "anchors": chart[4:],
+              "controls64": jobs[:6], "efficiency": [j for j in jobs if j.tag in ("a30", "fresh", "fifo", "fd") and j.seed == 0],
               "ess": [j for j in jobs if j.k == 64 and j.loss == "kale"]}
-    if domain == "flux" and spec in groups:
-        return groups[spec]
+    if domain == "flux":
+        if not spec or spec in groups:
+            return groups[spec or "chart"]
+        jobs += chart
     keys = spec.split(",")
     by_name = {job.name: job for job in jobs}
     if len(keys) != len(set(keys)) or set(keys) - by_name.keys():
@@ -68,20 +88,29 @@ def panel_path(root):
 
 def command(j, root, cfg, output, smoke=False):
     d = cfg[j.domain]
-    if d["images"] % j.k or j.k % (cfg["world"] * cfg["microbatch"]):
+    budget = cfg["chart"] if j.chart else d
+    if j.chart:
+        settings = cfg | d | budget
+        interval = budget["save_every"][j.k]
+        if (budget["images"] != CHART_IMAGES or interval <= 0 or (CHART_IMAGES // 2) % (j.k * interval)
+                or any(settings[k] != v for k, v in (CHART_SETTINGS | CHART_FIFO).items())
+                or tuple(cfg["encoders"]) != CHART_ENCODERS):
+            raise ValueError("Use the matched Table 6 recipe and save at both 63,488 and 126,976 images")
+    if budget["images"] % j.k or j.k % (cfg["world"] * cfg["microbatch"]):
         raise ValueError("Nonintegral update count or microbatch count")
     base = path(root, "PMFH_INIT", d["base"]) if j.domain == "imagenet" else d["base"]
     cmd = ["torchrun", "--standalone", f"--nproc-per-node={cfg['world']}", "--module", "kale_matching.train.irdm",
            "--backbone", j.domain, "--base", base, "--reference", panel_path(root), "--out", output / j.name,
            "--loss", j.loss, "--encoders", *cfg["encoders"], "--microbatch", cfg["microbatch"], "--seed", j.seed,
-           "--steps", 3 if smoke else d["images"] // j.k, "--save-every", 1 if smoke else d["save_every"][j.k],
+           "--steps", 3 if smoke else budget["images"] // j.k, "--save-every", 1 if smoke else budget["save_every"][j.k],
            "--rollout", j.k, "--landmarks", d["landmarks"], "--lr", d["lr"], "--clip", cfg["clip"],
            "--grad-divisor", cfg["grad_divisor"]]
     if j.domain != "imagenet":
         cmd.append("--lora")
     if j.loss in ("kale", "mmd"):
         cmd += ["--shards", path(root, "SHARDS", "shards"), "--capacity", cfg["capacity"]]
-        if cfg["balanced_fifo"]:
+        balanced = budget["balanced_fifo"] if j.chart else cfg["balanced_fifo"]
+        if balanced:
             cmd.append("--balanced-fifo")
     if j.loss == "kale":
         cmd += ["--max-iter", cfg["max_iter"]]
@@ -127,6 +156,26 @@ def check(j, root, cfg, cmd):
     for f in files:
         if not f.is_file() or not f.stat().st_size:
             raise FileNotFoundError(f)
+    if j.chart:
+        check_chart_data(root, bank, meta)
+
+
+def check_chart_data(root, panel, meta):
+    """Fail before GPU allocation if training and validation target different teachers."""
+    from kale_matching.data.artifacts import digest, read
+    from kale_matching.data.cache import manifest
+    ref = read(path(root, "REF", "eval_reference.pt"))
+    pool = read(path(root, "EVAL_POOL", "eval_pool.pt"))
+    rows = manifest(path(root, "MANIFEST", "teacher.jsonl"))
+    if (ref["artifact_id"] != pool["artifact_id"] or digest(rows) != ref["manifest_hash"]
+            or meta["config"]["manifest_hash"] != ref["manifest_hash"]):
+        raise ValueError("Chart requires the same manifest, training panel and evaluation bank")
+    train = read(panel / "pool.pt")["rows"].tolist()
+    val = ref["split"]["val"]
+    if (len(rows) != 100_000 or train != list(ref["split"]["train"]) or len(train) != 92_500
+            or len(val) != 2500 or len(set(train).union(val)) != 95_000
+            or min(train + val) < 0 or max(train + val) >= len(rows)):
+        raise ValueError("Table 6 requires 92,500 matching train rows and 2,500 held-out val rows")
 
 
 def train(j, root, cfg, out, smoke, resume):
@@ -154,7 +203,7 @@ def train(j, root, cfg, out, smoke, resume):
         lock.unlink(missing_ok=True)
 
 
-def evaluate(j, root, out, split, extra, final_only):
+def evaluate(j, root, out, split, extra, final_only, all_checkpoints=False):
     src = out / j.name
     config = json.loads((src / "config.json").read_text())
     end = src / f"step-{config['steps']:06d}.pt"
@@ -165,7 +214,14 @@ def evaluate(j, root, out, split, extra, final_only):
         subprocess.run([sys.executable, "-m", "kale_matching.eval.imagenet", "--checkpoint", str(end),
                         "--out", str(dest / "metrics.json"), *extra], check=True)
         return
-    for ckpt in [end] if final_only or split == "test" else sorted(src.glob("step-*.pt")):
+    checkpoints = sorted(src.glob("step-*.pt"))
+    if final_only or split == "test":
+        checkpoints = [end]
+    elif j.chart and not all_checkpoints and config["steps"] * j.k == CHART_IMAGES:
+        checkpoints = [src / f"step-{config['steps']//2:06d}.pt", end]
+    for ckpt in checkpoints:
+        if not ckpt.is_file():
+            raise FileNotFoundError(ckpt)
         cmd = [sys.executable, "-m", "kale_matching.eval", "--reference", path(root, "REF", "eval_reference.pt"),
                "--pool", path(root, "EVAL_POOL", "eval_pool.pt"), "--manifest", path(root, "MANIFEST", "teacher.jsonl"),
                "--checkpoint", ckpt, "--split", split, "--out", dest / ckpt.stem,
@@ -179,10 +235,13 @@ def main():
     p.add_argument("--config", type=Path, default=HERE / "icml2027.yaml")
     p.add_argument("--root", type=Path, required=True)
     p.add_argument("--domain", choices=["flux", "sd35", "imagenet"], default="flux")
-    p.add_argument("--jobs", help="Comma-separated run IDs, all, or FLUX groups p0 / efficiency / ess")
+    p.add_argument("--jobs", help="FLUX batch study: p0 (four missing), cross, middle, anchors, chart (all six). "
+                   "Previous study: all, controls64, efficiency, ess. Or comma-separated run IDs.")
     p.add_argument("--resume", action="store_true")
     p.add_argument("--smoke", action="store_true")
-    p.add_argument("--final-only", action="store_true")
+    scoring = p.add_mutually_exclusive_group()
+    scoring.add_argument("--final-only", action="store_true")
+    scoring.add_argument("--all-checkpoints", action="store_true", help="Also score intermediate chart checkpoints")
     p.add_argument("--split", choices=["val", "test"], default="val")
     a, extra = p.parse_known_args()
     if extra and a.action != "eval":
@@ -196,7 +255,7 @@ def main():
         if a.action == "train":
             train(j, root, cfg, out, a.smoke, a.resume)
         elif a.action == "eval":
-            evaluate(j, root, out, a.split, extra, a.final_only)
+            evaluate(j, root, out, a.split, extra, a.final_only, a.all_checkpoints)
         else:
             cmd = command(j, root, cfg, out, a.smoke)
             print(j.name, shlex.join(cmd))

@@ -192,6 +192,10 @@ def run(a):
     setup = meter.finish()
     if rank == 0:
         write(a.out / "config.json", config)
+        panel_path = a.reference / "panel.json"
+        if panel_path.is_file():
+            panel = json.loads(panel_path.read_text(encoding="utf-8"))
+            setup["panel_manifest_hash"] = panel["config"].get("manifest_hash")
         if use_fifo:
             per_rank = a.rollout // world
             retained = min(a.capacity, a.rollout)

@@ -115,6 +115,8 @@ At 1× bandwidth, panel KALE-Matching reaches FD 187 compared with 1,860 for the
 
 ### 4.2 Quality over training
 
+The [matched batch-size comparison](../experiments/README.md#2-priority-batch-size-chart) adds the missing small-batch iRDM and large-batch KALE-Matching settings to the experiment plan. It compares the two 1× panel losses at batches 64, 512 and 2,048 with 126,976 gradient images each. The historical checkpoints below remain separate from new measurements.
+
 The closest observed pair around FD 270 uses 31,744 gradient images for KALE-Matching (FD 270) and 507,904 for iRDM (FD 272). These checkpoints differ by a factor of 16 in image count. The actual times at which the methods crossed a common threshold are unknown. The first point has an approximate cost of 1.9 H100-hours without a verified timestamp. The second used 31.3 H100-hours. The fresh iRDM baseline continued improving from FD 272 to 243.5 over the last measured interval.
 
 **Table 6.** All evaluated checkpoints. The GPU-hours column includes only recorded cumulative costs. Rows with an empty FD have subset scores in Table 1.

@@ -6,7 +6,7 @@ import math
 from pathlib import Path
 from statistics import mean, median
 
-from run import grid
+from run import chart_grid, grid
 
 
 def read(path):
@@ -21,10 +21,12 @@ def table(path, rows):
         writer.writerows(rows)
 
 
-def collect(out, domain, split):
+def collect(out, domain, split, *, chart=False):
     summary, points, traces = [], [], []
     streams = {}
-    for j in grid(domain):
+    recipe = None
+    bank = None
+    for j in chart_grid() if chart else grid(domain):
         root = out / j.name
         row = dict(run=j.name, method=j.tag, K=j.k, seed=j.seed, status="missing")
         summary.append(row)
@@ -33,6 +35,14 @@ def collect(out, domain, split):
         c = read(root / "config.json")
         if (c["loss"], c["seed"], c["rollout"]) != (j.loss, j.seed, j.k):
             raise ValueError(f"Wrong run identity in {root}")
+        if chart:
+            from batch_chart import recipe_key
+            setup = read(root / "setup-000000.json")
+            signature = recipe_key(j, c, setup)
+            row.update(gpu=setup["gpu"], panel_manifest_hash=setup["panel_manifest_hash"])
+            if recipe is not None and signature != recipe:
+                raise ValueError(f"Different panel, hardware or training settings in {j.name}")
+            recipe = signature
         log = root / "metrics.jsonl"
         row["status"] = "partial"
         if not log.exists():
@@ -44,9 +54,13 @@ def collect(out, domain, split):
             raise ValueError(f"Discontinuous log for {j.name}")
         for s in steps:
             key = (j.k, j.seed, s["step"])
+            if chart and not s.get("sample_hash"):
+                raise ValueError(f"Missing prompt/noise sample hash in {j.name}")
             if "sample_hash" in s and streams.setdefault(key, s["sample_hash"]) != s["sample_hash"]:
                 raise ValueError(f"Unpaired samples in {j.name}, step {key[-1]}")
         end = steps[-1]["step"]
+        if chart and end > c["steps"]:
+            raise ValueError(f"Too many updates in {j.name}")
         final = (root / f"step-{end:06d}.pt").is_file() and end == c["steps"]
         row.update(steps=end, attempted_images=end*j.k, skipped=sum(s["skipped"] for s in steps),
                    seconds_per_step=mean(s["seconds"] for s in steps),
@@ -95,9 +109,22 @@ def collect(out, domain, split):
             hours = read(cost)["gpu_hours"] if cost.exists() else m["gpu_hours"]
             scores = {key: m["scores"][key]["value"] for key in
                       ("fd_dinov2", "kid_dinov2", "geneval", "image_reward") if key in m["scores"]}
+            if chart:
+                from batch_chart import evaluation_key
+                signature = evaluation_key(m)
+                if not row["panel_manifest_hash"] or m["manifest_hash"] != row["panel_manifest_hash"]:
+                    raise ValueError(f"Training and evaluation manifests differ in {j.name}")
+                if bank is not None and bank != signature:
+                    raise ValueError(f"Different evaluation bank in {j.name}")
+                bank = signature
+                if not 0 < step <= end or not (root / f"step-{step:06d}.pt").is_file():
+                    raise ValueError(f"Unmatched checkpoint for {path}")
+                if any(s["skipped"] for s in steps[:step]):
+                    raise ValueError(f"Skipped update before {path}, the image budget differs")
+                row.update(artifact_id=m["artifact_id"], panel_id=Path(c["reference"]).name)
             points.append(dict(run=j.name, step=step, gpu_hours=hours, **scores))
             if final and step == end:
-                row.update(**scores, status="scored" if len(scores) == 4 else "partial eval")
+                row.update(**scores, status="scored" if chart or len(scores) == 4 else "partial eval")
     return summary, points, traces
 
 
@@ -161,12 +188,33 @@ def report(out, domain, split, dest):
     charts(dest, summary, points, traces)
 
 
+def batch_report(out, use_table6=False):
+    from batch_chart import matched_rows, plot_batch
+    summary, points, _ = collect(out, "flux", "val", chart=True)
+    dest = out / "reports" / "val" / ("batch_with_table6" if use_table6 else "batch")
+    rows, pairs = matched_rows(summary, points, use_table6)
+    dest.mkdir(parents=True, exist_ok=True)
+    table(dest / "batch_size.csv", rows)
+    table(dest / "paired_fd.csv", pairs)
+    table(dest / "training.csv", summary)
+    table(dest / "checkpoints.csv", points)
+    plot_batch(dest, rows)
+    print(dest)
+
+
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--root", required=True, type=Path)
     p.add_argument("--domain", choices=["flux", "sd35", "imagenet"], default="flux")
     p.add_argument("--split", choices=["val", "test"], default="val")
     p.add_argument("--smoke", action="store_true")
+    p.add_argument("--chart", action="store_true", help="FLUX validation FD vs training batch size at equal budgets")
+    p.add_argument("--table6", action="store_true", help="Include identified historical observations from Table 6")
     a = p.parse_args()
     out = a.root / ("smoke" if a.smoke else "runs")
-    report(out, a.domain, a.split, out / "reports" / a.split)
+    if a.chart or a.table6:
+        if a.domain != "flux" or a.split != "val" or a.smoke:
+            p.error("The chart requires production FLUX validation runs")
+        batch_report(out, a.table6)
+    else:
+        report(out, a.domain, a.split, out / "reports" / a.split)

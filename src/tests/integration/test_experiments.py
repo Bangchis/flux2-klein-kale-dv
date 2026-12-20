@@ -21,6 +21,7 @@ EXPERIMENTS = Path(__file__).resolve().parents[3] / "experiments"
 with patch.object(sys, "path", [str(EXPERIMENTS), *sys.path]):
     import run as launcher
     import report
+    import batch_chart
 
 
 def rows(path):
@@ -107,10 +108,137 @@ class Controls(unittest.TestCase):
                 self.assertEqual(a.rollout % (a.microbatch * cfg["world"]), 0)
                 self.assertEqual(a.lora, domain != "imagenet")
         self.assertEqual(len(launcher.select("flux", "efficiency")), 12)
-        self.assertEqual(len(launcher.select("flux", "p0")), 6)
+        self.assertEqual(len(launcher.select("flux", "controls64")), 6)
         sample = [(str(i), i // 4) for i in range(8)]
         ids = choose(sample, 2, 7, classes=2)
         self.assertEqual([sample[i][1] for i in ids], [0, 0, 1, 1])
+
+    def test_chart_priority_and_matched_budgets(self):
+        cfg = yaml.safe_load((EXPERIMENTS / "icml2027.yaml").read_text())
+        jobs = launcher.select("flux", "chart")
+        self.assertEqual(launcher.select("flux", "p0"), jobs[:4])
+        self.assertEqual(launcher.select("flux", "cross"), jobs[:2])
+        self.assertEqual(launcher.select("flux", "middle"), jobs[2:4])
+        self.assertEqual(launcher.select("flux", "anchors"), jobs[4:])
+        self.assertEqual([(j.loss, j.k) for j in jobs], [
+            ("irdm", 64), ("kale", 2048), ("irdm", 512), ("kale", 512), ("kale", 64), ("irdm", 2048)])
+        self.assertFalse({j.name for j in jobs} & {j.name for j in launcher.grid("flux")})
+        for j in jobs:
+            self.assertEqual(launcher.select("flux", j.name), [j])
+            cmd = launcher.command(j, self.root, cfg, self.root)
+            self.assertEqual(cmd[4], "kale_matching.train.irdm")
+            args = irdm.parse_args(cmd[5:])
+            self.assertEqual(args.rollout * args.steps, 126976)
+            self.assertEqual(args.steps // 2 % args.save_every, 0)
+            self.assertEqual(args.balanced_fifo, j.loss == "kale")
+            self.assertNotIn("--fd-stats", cmd)
+        cfg["chart"]["save_every"][2048] = 8
+        with self.assertRaisesRegex(ValueError, "Table 6"):
+            launcher.command(jobs[1], self.root, cfg, self.root)
+
+    def test_chart_evaluation_milestones(self):
+        j = launcher.chart_grid()[1]
+        run = self.root / j.name
+        run.mkdir()
+        (run / "config.json").write_text(json.dumps({"steps": 62}))
+        for step in (8, 31, 62):
+            (run / f"step-{step:06d}.pt").touch()
+        for final, all_steps, expected in [(False, False, [31, 62]), (True, False, [62]), (False, True, [8, 31, 62])]:
+            with patch.object(launcher.subprocess, "run") as call:
+                launcher.evaluate(j, self.root, self.root, "val", [], final, all_steps)
+            cmds = [item.args[0] for item in call.call_args_list]
+            self.assertEqual([Path(c[c.index("--checkpoint") + 1]).name for c in cmds],
+                             [f"step-{step:06d}.pt" for step in expected])
+
+    def test_chart_preflight_checks_train_and_held_out_rows(self):
+        from kale_matching.data.artifacts import digest, write
+        panel = self.root / "panel"
+        prompts = [{"caption": "fixture"}] * 100_000
+        ref = dict(artifact_id="ref", manifest_hash=digest(prompts),
+                   split=dict(train=list(range(92500)), val=list(range(92500, 95000))))
+        meta = dict(config=dict(manifest_hash=digest(prompts)))
+        write(panel / "pool.pt", dict(rows=torch.arange(92500)))
+        write(self.root / "eval_reference.pt", ref)
+        write(self.root / "eval_pool.pt", dict(artifact_id="ref"))
+        with patch.object(launcher, "path", lambda root, var, default: root / default), \
+                patch("kale_matching.data.cache.manifest", return_value=prompts):
+            launcher.check_chart_data(self.root, panel, meta)
+            ref["split"]["val"][0] = 0
+            write(self.root / "eval_reference.pt", ref)
+            with self.assertRaisesRegex(ValueError, "held-out"):
+                launcher.check_chart_data(self.root, panel, meta)
+            meta["config"]["manifest_hash"] = "wrong"
+            with self.assertRaisesRegex(ValueError, "same manifest"):
+                launcher.check_chart_data(self.root, panel, meta)
+
+    def test_chart_fifo_overflow(self):
+        # One rank holds four fresh rows. Each rank contributes its last two for a global FIFO of four.
+        from kale_matching.train import panel_critic
+        from kale_matching.train.buffer import Buffer
+        fifo = Buffer(4, torch.zeros(4, 1), torch.zeros(4, dtype=torch.long))
+        critic = SimpleNamespace(balanced=True, capacity=4, world=2, device="cpu", buffers={"e": fifo},
+                                 _fit=lambda: None, logs=lambda: {})
+        def gather(tensor, world):
+            self.assertEqual(len(tensor), 2)
+            return torch.cat([tensor, tensor + 4])
+        with patch.object(panel_critic, "gather", gather):
+            panel_critic.PanelCritic.refresh(critic, {"e": torch.arange(4.).view(-1, 1)}, torch.arange(4), step=1)
+        self.assertEqual(fifo.ids.tolist(), [2, 3, 6, 7])
+        self.assertEqual(fifo.z.flatten().tolist(), fifo.ids.tolist())
+
+    def test_chart_history_and_provenance(self):
+        history = batch_chart.historical_points()
+        self.assertEqual(history[126976, "a30", 64][0], 187.)
+        self.assertEqual(history[126976, "fresh", 2048][0], 1860.)
+        self.assertNotIn((63488, "fresh", 2048), history)  # Only the joint run has that budget.
+        with self.assertRaisesRegex(ValueError, "original December"):
+            batch_chart.matched_rows([dict(artifact_id="rebuilt", panel_id="local")], [], True)
+        rows, pairs = batch_chart.matched_rows([], [], True)
+        self.assertEqual(sum(r["source"] == "pending" for r in rows[:6]), 4)
+        self.assertTrue(all(p["kale_minus_irdm"] is None for p in pairs))
+        pts = [dict(run="chart_a30_k64_s0", step=1984, fd_dinov2=10., gpu_hours=1)]
+        rows, _ = batch_chart.matched_rows([], pts, True)
+        self.assertEqual(rows[1]["source"], "measured")
+        self.assertEqual(rows[1]["val_fd_dinov2"], 10.)
+
+    def test_chart_report_and_conflicting_evaluations(self):
+        import csv
+        for i, j in enumerate(launcher.chart_grid()):
+            run = self.root / j.name
+            run.mkdir()
+            n = launcher.CHART_IMAGES // j.k
+            cfg = dict(**launcher.CHART_SETTINGS, loss=j.loss, seed=j.seed, rollout=j.k, lora=True,
+                       steps=n, timestep=999, text_len=512, prompts=92500, battery_bf16=True,
+                       reference="test-panel", encoders=launcher.CHART_ENCODERS)
+            if j.loss == "kale":
+                cfg.update(**launcher.CHART_FIFO, target_ess=.30)
+            (run / "config.json").write_text(json.dumps(cfg))
+            (run / "setup-000000.json").write_text(json.dumps(dict(
+                train_row_hash="rows", gpu="fixture", panel_manifest_hash="same")))
+            (run / "metrics.jsonl").write_text("".join(json.dumps(dict(
+                step=s, seconds=1., skipped=False, gpu_hours=1., sample_hash=str(s))) + "\n" for s in range(1, n+1)))
+            (run / f"step-{n:06d}.pt").touch()
+            path = self.root / f"eval/{j.name}/val/step-{n:06d}/sample/metrics.json"
+            path.parent.mkdir(parents=True)
+            entry = dict(split="val", seed=0, gradient_images=n*j.k, gpu_hours=1., artifact_id="new",
+                         manifest_hash="same", split_hash="val", n_eval=2500,
+                         scores=dict(fd_dinov2=dict(value=float(i), n_images=2500)))
+            path.write_text(json.dumps(entry))
+        report.batch_report(self.root)
+        dest = self.root / "reports/val/batch"
+        with (dest / "paired_fd.csv").open() as file:
+            pairs = list(csv.DictReader(file))
+        self.assertEqual([p["kale_minus_irdm"] for p in pairs], ["4.0", "1.0", "-4.0", "", "", ""])
+        self.assertTrue((dest / "fd_vs_batch.png").is_file())
+        self.assertTrue((dest / "fd_vs_batch.pdf").is_file())
+        path.write_text(json.dumps(dict(entry, split_hash="other")))
+        with self.assertRaisesRegex(ValueError, "Different evaluation bank"):
+            report.batch_report(self.root)
+        path.write_text(json.dumps(entry))
+        log = run / "metrics.jsonl"
+        log.write_text(log.read_text().replace('"skipped": false', '"skipped": true', 1))
+        with self.assertRaisesRegex(ValueError, "Skipped update"):
+            report.batch_report(self.root)
 
     def test_disjoint_metadata_and_wrong_sd_layout(self):
         path = self.root / "teacher.jsonl"
