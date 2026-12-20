@@ -19,7 +19,7 @@ Unless specified, KALE-Matching chooses the temperature λ to target an effectiv
 - **Joint.** One critic compares the concatenated, normalized SigLIP2, MAE, Inception and text features. It uses four Gaussian bandwidths, 4,096 random landmarks and text weight 1. We clip the gradient norm at 1.
 - **Panel.** Each image encoder has its own image–text kernel and normalized SigLIP2 text features. Each kernel uses 8,192 k-means landmarks and a ridge of 10⁻⁶. We divide each FIFO score by its absolute critic objective plus 10⁻⁷, then sum across encoders. We clip the gradient norm at 4 and allow up to 1,000 L-BFGS iterations per critic fit. The multiplier in each panel row scales the median pairwise image distance.
 
-Our panel iRDM baseline uses the reference loss [3] on the same base LoRA, with three encoders and 2,048 fresh images per update. The published iRDM setup [1] starts from a four-step checkpoint, uses ten encoders and a curated reference, and processes 10,240 images per update. We report the local baseline separately. The original joint iRDM implementation was unavailable for verification.
+Our panel iRDM baseline uses the reference loss [3] on the same base LoRA, with three encoders and 2,048 fresh images per update. The published iRDM setup [1] starts from a four-step checkpoint, uses ten encoders and a curated reference, and processes 10,240 images per update. We report the local baseline separately.
 
 ### 1.3 Evaluation
 
